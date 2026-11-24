@@ -1,0 +1,48 @@
+{% extends 'base.html' %}
+{% block title %}Overdue Visits | ALAGA{% endblock %}
+{% block page_title %}Health Visits{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <div class="eyebrow">SQL SUBQUERY</div>
+    <h1>Seniors Needing a Visit</h1>
+    <p>Active seniors with no health visit in the last {{ days }} days ({{ seniors|length }} found).</p>
+  </div>
+  <a href="{% url 'home' %}" class="btn secondary">Back to Dashboard</a>
+</div>
+
+<section class="panel">
+  <div class="filterbar">
+    <form method="get" style="display:flex;gap:.6rem;flex-wrap:wrap;align-items:center;width:100%">
+      <label>No visit in the last <input type="number" name="days" min="1" value="{{ days }}" style="width:5rem"> days</label>
+      <button class="btn primary" type="submit">Apply</button>
+    </form>
+  </div>
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr><th>Senior citizen</th><th>Barangay</th><th>Contact</th><th>Last visit</th><th>Days since</th></tr>
+      </thead>
+      <tbody>
+        {% for s in seniors %}
+        <tr>
+          <td><strong>{{ s.last_name }}, {{ s.first_name }}</strong></td>
+          <td>{{ s.barangay|default:'—' }}</td>
+          <td>{{ s.contact_number|default:'—' }}</td>
+          <td>{% if s.last_visit %}{{ s.last_visit|date:'M d, Y' }}{% else %}Never visited{% endif %}</td>
+          <td>{% if s.days_since is not None %}{{ s.days_since }}{% else %}—{% endif %}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="5" class="empty-state">Every active senior has been visited recently.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="panel" style="margin-top:1rem;padding:1rem">
+  <strong>Generated SQL (SUBQUERY)</strong>
+  <pre style="white-space:pre-wrap;font-size:.8rem;margin:.5rem 0 0">{{ subquery_sql }}</pre>
+</section>
+{% endblock %}

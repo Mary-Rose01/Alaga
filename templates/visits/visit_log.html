@@ -1,0 +1,54 @@
+{% extends 'base.html' %}
+{% block title %}Visit Log | ALAGA{% endblock %}
+{% block page_title %}Health Visits{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <div class="eyebrow">SQL JOIN</div>
+    <h1>Health Visit Log</h1>
+    <p>Visits joined with senior citizen and BHW details ({{ total_visits }} record{{ total_visits|pluralize }}).</p>
+  </div>
+  <a href="{% url 'home' %}" class="btn secondary">Back to Dashboard</a>
+</div>
+
+<section class="panel">
+  <div class="filterbar">
+    <form method="get" style="display:flex;gap:.6rem;flex-wrap:wrap;align-items:center;width:100%">
+      <input type="search" name="q" value="{{ search_query }}" placeholder="Search senior, barangay or BHW">
+      <button class="btn primary" type="submit">Search</button>
+      <a class="btn secondary" href="{% url 'visit_log' %}">Clear</a>
+    </form>
+  </div>
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr>
+          <th>Visit date</th><th>Senior citizen</th><th>Barangay</th><th>BHW</th>
+          <th>Type</th><th>BP</th><th>Alert</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for v in visits %}
+        <tr>
+          <td>{{ v.visited_at|date:'M d, Y' }}</td>
+          <td><strong>{{ v.senior.last_name }}, {{ v.senior.first_name }}</strong></td>
+          <td>{{ v.senior.barangay|default:'—' }}</td>
+          <td>{{ v.worker.get_full_name|default:v.worker.username|default:'—' }}</td>
+          <td>{{ v.visit_type|default:'—' }}</td>
+          <td>{% if v.systolic_bp %}{{ v.systolic_bp }}/{{ v.diastolic_bp }}{% else %}—{% endif %}</td>
+          <td>{{ v.alert_level|default:'—' }}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="7" class="empty-state">No visits found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="panel" style="margin-top:1rem;padding:1rem">
+  <strong>Generated SQL (JOIN)</strong>
+  <pre style="white-space:pre-wrap;font-size:.8rem;margin:.5rem 0 0">{{ join_sql }}</pre>
+</section>
+{% endblock %}
