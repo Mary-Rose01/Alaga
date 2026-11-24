@@ -74,7 +74,7 @@
         <tr>
           <td>
             <div class="person-cell">
-              <strong>{{ item.senior.last_name }}, {{ item.senior.first_name }}</strong>
+              <a href="{% url 'senior_detail' item.senior.pk %}"><strong>{{ item.senior.last_name }}, {{ item.senior.first_name }}</strong></a>
               <span>{{ item.senior.barangay|default:'Barangay not specified' }}</span>
             </div>
           </td>

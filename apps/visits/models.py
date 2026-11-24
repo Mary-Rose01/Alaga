@@ -107,5 +107,17 @@ class HealthVisit(models.Model):
         verbose_name_plural = 'Health Visits'
         ordering = ['-visited_at']
 
+    @property
+    def bmi(self):
+        """Derived Body Mass Index (kg/m^2) from weight_kg and height_cm."""
+        if not self.weight_kg or not self.height_cm or self.height_cm <= 0:
+            return None
+        height_m = float(self.height_cm) / 100.0
+        return round(float(self.weight_kg) / (height_m * height_m), 1)
+
+    @property
+    def glucose_type_label(self):
+        return {1: 'Fasting', 2: 'Random'}.get(self.glucose_type, '')
+
     def __str__(self):
         return f"Visit [{self.pk}] – {self.senior} on {self.visited_at:%Y-%m-%d}"

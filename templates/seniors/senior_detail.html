@@ -1,0 +1,786 @@
+{% extends 'base.html' %}
+{% block title %}{{ senior.last_name }}, {{ senior.first_name }} | ALAGA{% endblock %}
+{% block page_title %}Senior Profile{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<style>
+  .profile-stack { display: grid; gap: 1.25rem; }
+  .readonly-banner {
+    display: flex; align-items: center; gap: .75rem;
+    padding: .9rem 1.15rem; border-radius: var(--radius-lg);
+    background: var(--color-danger-light); color: var(--color-danger);
+    border: 1px solid #e6c2be; font-weight: 600;
+  }
+  .readonly-banner.archived {
+    background: var(--color-warning-light); color: var(--color-warning);
+    border-color: #e6d2ae;
+  }
+  .profile-header {
+    display: flex; flex-wrap: wrap; justify-content: space-between;
+    align-items: flex-start; gap: 1.25rem; padding: 1.35rem 1.5rem;
+  }
+  .profile-id { display: flex; gap: 1rem; align-items: flex-start; min-width: 0; }
+  .profile-avatar {
+    width: 56px; height: 56px; border-radius: 14px; flex: none;
+    background: var(--color-primary-light); color: var(--color-primary);
+    font: 800 1.2rem var(--font-heading); display: grid; place-items: center;
+  }
+  .profile-title-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+  .profile-title-row h1 { font-size: 1.45rem; margin: 0; }
+  .profile-meta {
+    display: flex; flex-wrap: wrap; gap: .45rem 1.15rem;
+    margin-top: .5rem; color: var(--color-text-secondary); font-size: .92rem;
+  }
+  .profile-meta span { display: inline-flex; align-items: center; gap: .35rem; }
+  .profile-actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+
+  .vitals-grid {
+    display: grid; gap: .85rem;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  }
+  .vital-card {
+    background: var(--color-surface); border: 1px solid var(--color-border);
+    border-top: 3px solid var(--color-border); border-radius: var(--radius-lg);
+    padding: .95rem 1.05rem; box-shadow: var(--shadow-sm);
+  }
+  .vital-card.tone-normal { border-top-color: var(--color-success); }
+  .vital-card.tone-warning { border-top-color: var(--color-warning); background: #fffdf9; }
+  .vital-card.tone-critical { border-top-color: var(--color-danger); background: #fffafa; }
+  .vital-label {
+    font-size: .78rem; font-weight: 700; letter-spacing: .04em;
+    text-transform: uppercase; color: var(--color-text-secondary);
+  }
+  .vital-value {
+    font: 800 1.35rem var(--font-heading); margin-top: .3rem;
+    color: var(--color-text-heading);
+  }
+  .vital-card.tone-warning .vital-value { color: var(--color-warning); }
+  .vital-card.tone-critical .vital-value { color: var(--color-danger); }
+  .vital-sub { font-size: .8rem; color: var(--color-text-secondary); margin-top: .2rem; }
+
+  .alert-list { display: grid; gap: .65rem; }
+  .alert-item {
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+    gap: .75rem; padding: .8rem 1rem; border-radius: var(--radius-md);
+    border: 1px solid var(--color-border); background: var(--color-bg);
+  }
+  .alert-item.critical { background: var(--color-danger-light); border-color: #e6c2be; }
+  .alert-item.warning { background: var(--color-warning-light); border-color: #e6d2ae; }
+
+  .chart-controls { display: flex; gap: .35rem; }
+  .range-btn {
+    border: 1px solid var(--color-border-input); background: var(--color-surface);
+    color: var(--color-text-secondary); padding: .35rem .7rem;
+    border-radius: var(--radius-sm); font-size: .82rem; font-weight: 600;
+  }
+  .range-btn.active {
+    background: var(--color-primary); border-color: var(--color-primary); color: #fff;
+  }
+  .chart-wrap { position: relative; height: 280px; width: 100%; }
+
+  .timeline-list { display: grid; gap: .65rem; }
+  .timeline-item {
+    border: 1px solid var(--color-border); border-radius: var(--radius-md);
+    background: var(--color-surface); overflow: hidden;
+  }
+  .timeline-item[open] { border-color: var(--primary-border); box-shadow: var(--shadow-sm); }
+  .timeline-summary {
+    list-style: none; cursor: pointer; padding: .85rem 1rem;
+    display: flex; flex-wrap: wrap; align-items: center;
+    justify-content: space-between; gap: .65rem 1rem;
+  }
+  .timeline-summary::-webkit-details-marker { display: none; }
+  .timeline-summary:hover { background: var(--color-bg); }
+  .timeline-main { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; min-width: 0; }
+  .timeline-date { font-weight: 700; color: var(--color-text-heading); white-space: nowrap; }
+  .timeline-note { color: var(--color-text-secondary); font-size: .88rem; }
+  .timeline-chevron { color: var(--color-text-muted); transition: transform .15s ease; flex: none; }
+  .timeline-item[open] .timeline-chevron { transform: rotate(180deg); }
+  .timeline-body {
+    padding: .95rem 1rem 1.05rem; border-top: 1px solid var(--color-border);
+    background: var(--color-bg);
+  }
+  .vitals-detail-grid {
+    display: grid; gap: .6rem 1rem;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  }
+  .detail-kv small { display: block; color: var(--color-text-secondary); font-size: .76rem; }
+  .detail-kv b { color: var(--color-text-heading); font-size: .92rem; }
+  .timeline-notes-block {
+    margin-top: .85rem; padding-top: .75rem; border-top: 1px dashed var(--color-border-input);
+    display: grid; gap: .35rem; font-size: .88rem;
+  }
+
+  .profile-lower-grid {
+    display: grid; gap: 1.25rem;
+    grid-template-columns: minmax(0, 1.55fr) minmax(280px, 1fr);
+    align-items: start;
+  }
+  @media (max-width: 980px) {
+    .profile-lower-grid { grid-template-columns: 1fr; }
+  }
+  .tab-bar {
+    display: flex; flex-wrap: wrap; gap: .35rem;
+    border-bottom: 1px solid var(--color-border); padding-bottom: .75rem; margin-bottom: 1rem;
+  }
+  .tab-btn {
+    border: 1px solid transparent; background: transparent;
+    color: var(--color-text-secondary); padding: .45rem .8rem;
+    border-radius: var(--radius-sm); font-weight: 600; font-size: .88rem;
+    display: inline-flex; align-items: center; gap: .4rem;
+  }
+  .tab-btn:hover { background: var(--color-bg); color: var(--color-primary); }
+  .tab-btn[aria-selected="true"] {
+    background: var(--color-primary-light); color: var(--color-primary);
+    border-color: var(--primary-border);
+  }
+  .tab-count {
+    font-size: .74rem; padding: .08rem .42rem; border-radius: 999px;
+    background: rgba(36, 91, 89, .12); color: var(--color-primary);
+  }
+  .tab-panel[hidden] { display: none; }
+  .support-list { display: grid; gap: .6rem; }
+  .support-row {
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+    gap: .5rem 1rem; padding: .7rem .85rem; border-radius: var(--radius-md);
+    border: 1px solid var(--color-border); background: var(--color-bg);
+  }
+  .support-row small { display: block; color: var(--color-text-secondary); }
+
+  .senior-map {
+    height: 270px; width: 100%; border-radius: var(--radius-md);
+    border: 1px solid var(--color-border); z-index: 1;
+  }
+  .map-empty {
+    height: 200px; border-radius: var(--radius-md); border: 1px dashed var(--color-border-input);
+    background: var(--color-bg); display: grid; place-items: center;
+    text-align: center; padding: 1.25rem; color: var(--color-text-secondary);
+  }
+  .pagination-bar {
+    display: flex; justify-content: space-between; align-items: center;
+    gap: .75rem; margin-top: 1rem; padding-top: .85rem;
+    border-top: 1px solid var(--color-border); font-size: .88rem;
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="profile-stack">
+  <div>
+    <a href="{% url 'senior_list' %}" class="btn secondary btn-sm">&larr; Back to Senior Citizens</a>
+  </div>
+
+  {% if senior.is_read_only %}
+  <div class="readonly-banner{% if senior.is_archived and not senior.is_deceased %} archived{% endif %}" role="status">
+    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></svg>
+    <span>
+      {% if senior.is_deceased %}
+        This senior citizen is marked as Deceased{% if senior.date_of_death %} ({{ senior.date_of_death|date:'M d, Y' }}){% endif %}. Record is read-only.
+      {% else %}
+        This senior citizen record is Archived{% if senior.archived_at %} ({{ senior.archived_at|date:'M d, Y' }}){% endif %}. Record is read-only.
+      {% endif %}
+    </span>
+  </div>
+  {% endif %}
+
+  <!-- 1. HEADER CARD -->
+  <section class="panel profile-header">
+    <div class="profile-id">
+      <div class="profile-avatar">{{ senior.first_name|first|upper }}{{ senior.last_name|first|upper }}</div>
+      <div>
+        <div class="profile-title-row">
+          <h1>{{ senior.full_name }}</h1>
+          {% if senior.is_deceased %}
+            <span class="badge critical">Deceased</span>
+          {% elif senior.is_archived %}
+            <span class="badge unassigned">Archived</span>
+          {% else %}
+            <span class="badge active">{{ senior.status|default:"Active" }}</span>
+          {% endif %}
+
+          {% if latest_visit and latest_visit.alert_level %}
+            <span class="badge {{ latest_visit.alert_level|lower }}">Alert: {{ latest_visit.alert_level }}</span>
+          {% else %}
+            <span class="badge normal">No Active Alert</span>
+          {% endif %}
+        </div>
+
+        <div class="profile-meta">
+          <span><strong>Age:</strong> {% if senior.age is not None %}{{ senior.age }} yrs{% else %}—{% endif %}</span>
+          <span><strong>Sex:</strong> {{ senior.get_sex_display|default:"—" }}</span>
+          <span><strong>Civil Status:</strong> {{ senior.get_civil_status_display|default:"—" }}</span>
+          <span><strong>Barangay:</strong> {{ senior.barangay|default:"—" }}</span>
+          {% if senior.osca_id %}<span><strong>OSCA ID:</strong> {{ senior.osca_id }}</span>{% endif %}
+          {% if senior.contact_number %}<span><strong>Contact:</strong> {{ senior.contact_number }}</span>{% endif %}
+        </div>
+      </div>
+    </div>
+
+    <div class="profile-actions">
+      {% if senior.is_read_only %}
+        <button type="button" class="btn primary" disabled title="Read-only record">Log Visit</button>
+        <button type="button" class="btn secondary" disabled title="Read-only record">Edit</button>
+        {% if is_mho %}
+          <button type="button" class="btn secondary" disabled title="Read-only record">Reassign</button>
+        {% endif %}
+      {% else %}
+        <button type="button" class="btn primary" data-soon="Visit logging form is not yet linked.">Log Visit</button>
+        <button type="button" class="btn secondary" data-soon="Senior edit form is not yet linked.">Edit</button>
+        {% if is_mho %}
+          <a href="{% url 'bhw_workload' %}?senior={{ senior.pk }}" class="btn secondary">Reassign</a>
+        {% endif %}
+      {% endif %}
+    </div>
+  </section>
+
+  <!-- 2. LATEST VITALS STRIP -->
+  <section class="panel" style="padding:1.2rem 1.35rem">
+    <div class="section-head" style="margin-bottom:.9rem">
+      <div>
+        <h2>Latest Vitals</h2>
+        <p>
+          {% if latest_visit %}
+            Recorded on {{ latest_visit.visited_at|date:"M d, Y" }} at {{ latest_visit.visited_at|date:"g:i A" }}
+            {% if latest_visit.worker %}by {{ latest_visit.worker.get_full_name|default:latest_visit.worker.username }}{% endif %}
+          {% else %}
+            No health visits recorded yet for this senior.
+          {% endif %}
+        </p>
+      </div>
+    </div>
+    <div class="vitals-grid">
+      <div class="vital-card tone-{{ vital_tones.bp }}">
+        <div class="vital-label">Blood Pressure</div>
+        <div class="vital-value">
+          {% if latest_visit and latest_visit.systolic_bp %}{{ latest_visit.systolic_bp }}/{{ latest_visit.diastolic_bp }}{% else %}—{% endif %}
+        </div>
+        <div class="vital-sub">mmHg</div>
+      </div>
+
+      <div class="vital-card tone-{{ vital_tones.weight }}">
+        <div class="vital-label">Weight</div>
+        <div class="vital-value">
+          {% if latest_visit and latest_visit.weight_kg %}{{ latest_visit.weight_kg }}{% else %}—{% endif %}
+        </div>
+        <div class="vital-sub">kg</div>
+      </div>
+
+      <div class="vital-card tone-{{ vital_tones.bmi }}">
+        <div class="vital-label">BMI (Derived)</div>
+        <div class="vital-value">
+          {% if latest_visit and latest_visit.bmi %}{{ latest_visit.bmi }}{% else %}—{% endif %}
+        </div>
+        <div class="vital-sub">
+          {% if latest_visit and latest_visit.height_cm %}Height: {{ latest_visit.height_cm }} cm{% else %}kg/m&sup2;{% endif %}
+        </div>
+      </div>
+
+      <div class="vital-card tone-{{ vital_tones.glucose }}">
+        <div class="vital-label">Blood Glucose</div>
+        <div class="vital-value">
+          {% if latest_visit and latest_visit.blood_glucose_mgdl %}{{ latest_visit.blood_glucose_mgdl }}{% else %}—{% endif %}
+        </div>
+        <div class="vital-sub">
+          mg/dL{% if latest_visit and latest_visit.glucose_type_label %} &middot; {{ latest_visit.glucose_type_label }}{% endif %}
+        </div>
+      </div>
+
+      <div class="vital-card tone-{{ vital_tones.pain }}">
+        <div class="vital-label">Pain Score</div>
+        <div class="vital-value">
+          {% if latest_visit and latest_visit.pain_score is not None %}{{ latest_visit.pain_score }}/10{% else %}—{% endif %}
+        </div>
+        <div class="vital-sub">0 (none) to 10 (severe)</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. ACTIVE ALERTS -->
+  <section class="panel" style="padding:1.2rem 1.35rem">
+    <div class="section-head" style="margin-bottom:.85rem">
+      <div>
+        <h2>Active Alerts &amp; Follow-up Warnings</h2>
+        <p>Latest visit alerts and any overdue scheduled follow-ups.</p>
+      </div>
+    </div>
+
+    {% if latest_visit.alert_reasons or overdue_follow_ups or latest_visit and latest_visit.alert_level and latest_visit.alert_level|lower != 'normal' %}
+      <div class="alert-list">
+        {% if latest_visit and latest_visit.alert_level and latest_visit.alert_level|lower != 'normal' or latest_visit.alert_reasons %}
+        <div class="alert-item {{ latest_visit.alert_level|lower|default:'warning' }}">
+          <div>
+            <strong>Latest Visit Alert ({{ latest_visit.visited_at|date:"M d, Y" }})</strong>
+            <div style="margin-top:.2rem">{{ latest_visit.alert_reasons|default:"Flagged during most recent assessment." }}</div>
+          </div>
+          {% if latest_visit.alert_level %}
+            <span class="badge {{ latest_visit.alert_level|lower }}">{{ latest_visit.alert_level }}</span>
+          {% endif %}
+        </div>
+        {% endif %}
+
+        {% for fu in overdue_follow_ups %}
+        <div class="alert-item critical">
+          <div>
+            <strong>Overdue Follow-up</strong>
+            <div style="margin-top:.2rem">
+              Scheduled for <b>{{ fu.follow_up_date|date:"M d, Y" }}</b>
+              (from visit on {{ fu.visited_at|date:"M d, Y" }})
+              {% if fu.alert_reasons %} — {{ fu.alert_reasons|truncatechars:100 }}{% endif %}
+            </div>
+          </div>
+          <span class="badge overdue">Overdue</span>
+        </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="empty-state" style="padding:1rem">
+        <b>No active alerts or overdue follow-ups.</b>
+      </div>
+    {% endif %}
+  </section>
+
+  <!-- 4. VITALS TREND CHART -->
+  <section class="panel" style="padding:1.2rem 1.35rem">
+    <div class="section-head" style="margin-bottom:.9rem">
+      <div>
+        <h2>Vitals Trend</h2>
+        <p>Blood pressure (systolic &amp; diastolic) and weight across recorded visits.</p>
+      </div>
+      <div class="chart-controls" role="group" aria-label="Chart date range">
+        <button type="button" class="range-btn" data-months="3" aria-pressed="false">3M</button>
+        <button type="button" class="range-btn" data-months="6" aria-pressed="false">6M</button>
+        <button type="button" class="range-btn active" data-months="12" aria-pressed="true">12M</button>
+      </div>
+    </div>
+    <div class="chart-wrap" id="chartWrap">
+      <canvas id="vitalsTrendChart"></canvas>
+    </div>
+    <div class="empty-state" id="chartEmpty" style="display:none;padding:1.5rem">
+      <b>No blood pressure or weight readings in this time range.</b>
+    </div>
+  </section>
+
+  <!-- 5. VISIT TIMELINE -->
+  <section class="panel" style="padding:1.2rem 1.35rem">
+    <div class="section-head" style="margin-bottom:.9rem">
+      <div>
+        <h2>Visit Timeline</h2>
+        <p>{{ total_visits }} recorded visit{{ total_visits|pluralize }} (newest first). Expand a visit to view full vitals.</p>
+      </div>
+    </div>
+
+    {% if visits_page.object_list %}
+      <div class="timeline-list">
+        {% for v in visits_page %}
+        <details class="timeline-item">
+          <summary class="timeline-summary">
+            <div class="timeline-main">
+              <span class="timeline-date">{{ v.visited_at|date:"M d, Y" }}</span>
+              {% if v.visit_type %}<span class="badge upcoming">{{ v.visit_type }}</span>{% endif %}
+              <span class="timeline-note">
+                by {{ v.worker.get_full_name|default:v.worker.username|default:"Unrecorded worker" }}
+                {% if v.symptoms %}&middot; {{ v.symptoms|truncatechars:70 }}{% elif v.notes %}&middot; {{ v.notes|truncatechars:70 }}{% elif v.mobility %}&middot; Mobility: {{ v.mobility }}{% endif %}
+              </span>
+            </div>
+            <div style="display:flex;align-items:center;gap:.6rem">
+              {% if v.alert_level %}
+                <span class="badge {{ v.alert_level|lower }}">{{ v.alert_level }}</span>
+              {% else %}
+                <span class="badge normal">Normal</span>
+              {% endif %}
+              <svg class="timeline-chevron" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+            </div>
+          </summary>
+
+          <div class="timeline-body">
+            <div class="vitals-detail-grid">
+              <div class="detail-kv"><small>Blood Pressure</small><b>{% if v.systolic_bp %}{{ v.systolic_bp }}/{{ v.diastolic_bp }} mmHg{% else %}—{% endif %}</b></div>
+              <div class="detail-kv"><small>Weight / Height</small><b>{% if v.weight_kg %}{{ v.weight_kg }} kg{% else %}—{% endif %}{% if v.height_cm %} / {{ v.height_cm }} cm{% endif %}</b></div>
+              <div class="detail-kv"><small>BMI</small><b>{{ v.bmi|default:"—" }}</b></div>
+              <div class="detail-kv"><small>Pulse / Resp. Rate</small><b>{% if v.pulse_rate %}{{ v.pulse_rate }} bpm{% else %}—{% endif %}{% if v.respiratory_rate %} / {{ v.respiratory_rate }} rpm{% endif %}</b></div>
+              <div class="detail-kv"><small>Temperature</small><b>{% if v.temperature_c %}{{ v.temperature_c }} &deg;C{% else %}—{% endif %}</b></div>
+              <div class="detail-kv"><small>Oxygen Sat. (SpO2)</small><b>{% if v.oxygen_saturation %}{{ v.oxygen_saturation }}%{% else %}—{% endif %}</b></div>
+              <div class="detail-kv"><small>Blood Glucose</small><b>{% if v.blood_glucose_mgdl %}{{ v.blood_glucose_mgdl }} mg/dL{% if v.glucose_type_label %} ({{ v.glucose_type_label }}){% endif %}{% else %}—{% endif %}</b></div>
+              <div class="detail-kv"><small>Pain Score</small><b>{% if v.pain_score is not None %}{{ v.pain_score }}/10{% else %}—{% endif %}</b></div>
+              <div class="detail-kv"><small>Location / Mobility</small><b>{{ v.visit_location|default:"—" }} / {{ v.mobility|default:"—" }}</b></div>
+              <div class="detail-kv"><small>Recent Fall</small><b>{% if v.fell_recently == 1 %}Yes{% elif v.fell_recently == 0 %}No{% else %}—{% endif %}</b></div>
+              <div class="detail-kv"><small>Follow-up Date</small><b>{% if v.follow_up_date %}{{ v.follow_up_date|date:"M d, Y" }}{% else %}—{% endif %}</b></div>
+              <div class="detail-kv"><small>Referred To</small><b>{{ v.referred_to|default:"—" }}</b></div>
+            </div>
+
+            {% if v.symptoms or v.notes or v.alert_reasons %}
+            <div class="timeline-notes-block">
+              {% if v.alert_reasons %}<div><strong>Alert reasons:</strong> {{ v.alert_reasons }}</div>{% endif %}
+              {% if v.symptoms %}<div><strong>Symptoms:</strong> {{ v.symptoms }}</div>{% endif %}
+              {% if v.notes %}<div><strong>Notes:</strong> {{ v.notes }}</div>{% endif %}
+            </div>
+            {% endif %}
+          </div>
+        </details>
+        {% endfor %}
+      </div>
+
+      {% if visits_page.paginator.num_pages > 1 %}
+      <div class="pagination-bar">
+        <span>Page {{ visits_page.number }} of {{ visits_page.paginator.num_pages }}</span>
+        <div style="display:flex;gap:.45rem">
+          {% if visits_page.has_previous %}
+            <a class="btn secondary btn-sm" href="?page={{ visits_page.previous_page_number }}">Previous</a>
+          {% endif %}
+          {% if visits_page.has_next %}
+            <a class="btn secondary btn-sm" href="?page={{ visits_page.next_page_number }}">Next</a>
+          {% endif %}
+        </div>
+      </div>
+      {% endif %}
+    {% else %}
+      <div class="empty-state" style="padding:1.25rem">
+        <b>No visits recorded for this senior yet.</b>
+      </div>
+    {% endif %}
+  </section>
+
+  <!-- 6. SUPPORTING DATA TABS + 7. LOCATION MAP -->
+  <div class="profile-lower-grid">
+    <section class="panel" style="padding:1.2rem 1.35rem">
+      <div class="section-head" style="margin-bottom:.75rem">
+        <div>
+          <h2>Supporting Health &amp; Care Records</h2>
+          <p>Conditions, medications, allergies, emergency contacts, and assigned workers.</p>
+        </div>
+      </div>
+
+      <div class="tab-bar" role="tablist" aria-label="Supporting records">
+        <button type="button" class="tab-btn" role="tab" id="tab-conditions" aria-controls="panel-conditions" aria-selected="true">
+          Conditions <span class="tab-count">{{ conditions|length }}</span>
+        </button>
+        <button type="button" class="tab-btn" role="tab" id="tab-medications" aria-controls="panel-medications" aria-selected="false" tabindex="-1">
+          Medications <span class="tab-count">{{ medications|length }}</span>
+        </button>
+        <button type="button" class="tab-btn" role="tab" id="tab-allergies" aria-controls="panel-allergies" aria-selected="false" tabindex="-1">
+          Allergies <span class="tab-count">{{ allergies|length }}</span>
+        </button>
+        <button type="button" class="tab-btn" role="tab" id="tab-contacts" aria-controls="panel-contacts" aria-selected="false" tabindex="-1">
+          Emergency Contacts <span class="tab-count">{{ emergency_contacts|length }}</span>
+        </button>
+        <button type="button" class="tab-btn" role="tab" id="tab-workers" aria-controls="panel-workers" aria-selected="false" tabindex="-1">
+          Assigned Workers <span class="tab-count">{{ active_assignments|length }}</span>
+        </button>
+      </div>
+
+      <div id="panel-conditions" class="tab-panel" role="tabpanel" aria-labelledby="tab-conditions">
+        {% if conditions %}
+          <div class="support-list">
+            {% for sc in conditions %}
+            <div class="support-row">
+              <div>
+                <strong>{{ sc.condition.name }}</strong>
+                {% if sc.notes %}<small>{{ sc.notes }}</small>{% endif %}
+              </div>
+              <small>Diagnosed: {% if sc.diagnosed_on %}{{ sc.diagnosed_on|date:"M d, Y" }}{% else %}Date not recorded{% endif %}</small>
+            </div>
+            {% endfor %}
+          </div>
+        {% else %}
+          <div class="empty-state"><b>No chronic conditions recorded.</b></div>
+        {% endif %}
+      </div>
+
+      <div id="panel-medications" class="tab-panel" role="tabpanel" aria-labelledby="tab-medications" hidden>
+        {% if medications %}
+          <div class="support-list">
+            {% for med in medications %}
+            <div class="support-row">
+              <div>
+                <strong>{{ med.name }}</strong>
+                <small>
+                  {{ med.dosage|default:"Dosage n/a" }}
+                  {% if med.frequency %}&middot; {{ med.frequency }}{% endif %}
+                </small>
+              </div>
+              <div style="text-align:right">
+                {% if med.ended_on %}
+                  <span class="badge unassigned">Ended {{ med.ended_on|date:"M d, Y" }}</span>
+                {% else %}
+                  <span class="badge active">Ongoing</span>
+                {% endif %}
+                {% if med.started_on %}<small>Started {{ med.started_on|date:"M d, Y" }}</small>{% endif %}
+              </div>
+            </div>
+            {% endfor %}
+          </div>
+        {% else %}
+          <div class="empty-state"><b>No medications recorded.</b></div>
+        {% endif %}
+      </div>
+
+      <div id="panel-allergies" class="tab-panel" role="tabpanel" aria-labelledby="tab-allergies" hidden>
+        {% if allergies %}
+          <div class="support-list">
+            {% for al in allergies %}
+            <div class="support-row">
+              <div>
+                <strong>{{ al.allergen }}</strong>
+                <small>{{ al.reaction|default:"Reaction not specified" }}</small>
+              </div>
+              <span class="badge warning">Allergy</span>
+            </div>
+            {% endfor %}
+          </div>
+        {% else %}
+          <div class="empty-state"><b>No known allergies recorded.</b></div>
+        {% endif %}
+      </div>
+
+      <div id="panel-contacts" class="tab-panel" role="tabpanel" aria-labelledby="tab-contacts" hidden>
+        {% if emergency_contacts %}
+          <div class="support-list">
+            {% for ec in emergency_contacts %}
+            <div class="support-row">
+              <div>
+                <strong>{{ ec.full_name }}</strong>
+                <small>{{ ec.relationship|default:"Relationship n/a" }} &middot; {{ ec.phone_number|default:"No phone" }}</small>
+              </div>
+              {% if ec.is_primary %}<span class="badge active">Primary</span>{% endif %}
+            </div>
+            {% endfor %}
+          </div>
+        {% else %}
+          <div class="empty-state"><b>No emergency contacts recorded.</b></div>
+        {% endif %}
+      </div>
+
+      <div id="panel-workers" class="tab-panel" role="tabpanel" aria-labelledby="tab-workers" hidden>
+        {% if active_assignments or past_assignments %}
+          <div class="support-list">
+            {% for a in active_assignments %}
+            <div class="support-row">
+              <div>
+                <strong>{{ a.worker.get_full_name|default:a.worker.username }}</strong>
+                <small>
+                  {{ a.worker.get_role_display|default:a.worker.role }}
+                  &middot; Assigned {{ a.assigned_at|date:"M d, Y" }}
+                  {% if a.assigned_by %}by {{ a.assigned_by.get_full_name|default:a.assigned_by.username }}{% endif %}
+                </small>
+              </div>
+              <div style="display:flex;gap:.35rem">
+                {% if a.is_primary %}<span class="badge active">Primary</span>{% endif %}
+                <span class="badge upcoming">Active</span>
+              </div>
+            </div>
+            {% endfor %}
+            {% for a in past_assignments %}
+            <div class="support-row" style="opacity:.75">
+              <div>
+                <strong>{{ a.worker.get_full_name|default:a.worker.username }}</strong>
+                <small>Assigned {{ a.assigned_at|date:"M d, Y" }} &ndash; Unassigned {{ a.unassigned_at|date:"M d, Y" }}</small>
+              </div>
+              <span class="badge unassigned">Past</span>
+            </div>
+            {% endfor %}
+          </div>
+        {% else %}
+          <div class="empty-state"><b>No health workers currently assigned.</b></div>
+        {% endif %}
+      </div>
+    </section>
+
+    <section class="panel" style="padding:1.2rem 1.35rem">
+      <div class="section-head" style="margin-bottom:.85rem">
+        <div>
+          <h2>Home Location</h2>
+          <p>
+            {% if senior.street_address %}{{ senior.street_address }}, {% endif %}
+            {% if senior.barangay %}Brgy. {{ senior.barangay }}{% endif %}
+            {% if senior.city_municipality %}, {{ senior.city_municipality }}{% endif %}
+            {% if senior.province %}, {{ senior.province }}{% endif %}
+            {% if not senior.street_address and not senior.barangay and not senior.city_municipality %}Address not specified{% endif %}
+          </p>
+        </div>
+      </div>
+
+      {% if senior.latitude is not None and senior.longitude is not None %}
+        <div id="seniorLocationMap" class="senior-map"
+             data-lat="{{ senior.latitude }}"
+             data-lng="{{ senior.longitude }}"
+             data-name="{{ senior.full_name }}"
+             data-address="{{ senior.street_address }} {{ senior.barangay }} {{ senior.city_municipality }}"></div>
+        <small style="display:block;margin-top:.5rem;color:var(--color-text-secondary)">
+          Coordinates: {{ senior.latitude }}, {{ senior.longitude }}
+        </small>
+      {% else %}
+        <div class="map-empty">
+          <div>
+            <strong>No GPS coordinates recorded</strong>
+            <div style="margin-top:.25rem;font-size:.86rem">Add latitude and longitude to display the home pin on the map.</div>
+          </div>
+        </div>
+      {% endif %}
+    </section>
+  </div>
+</div>
+
+{{ chart_data|json_script:"vitals-chart-data" }}
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script>
+(function () {
+  // Placeholder feedback for unlinked action buttons
+  document.querySelectorAll('[data-soon]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      alert(btn.getAttribute('data-soon'));
+    });
+  });
+
+  // Accessible tabs for supporting data
+  const tabs = Array.from(document.querySelectorAll('[role="tab"]'));
+  function activateTab(tab) {
+    tabs.forEach(function (t) {
+      const selected = t === tab;
+      t.setAttribute('aria-selected', selected ? 'true' : 'false');
+      t.tabIndex = selected ? 0 : -1;
+      const panel = document.getElementById(t.getAttribute('aria-controls'));
+      if (panel) panel.hidden = !selected;
+    });
+  }
+  tabs.forEach(function (tab, idx) {
+    tab.addEventListener('click', function () { activateTab(tab); });
+    tab.addEventListener('keydown', function (e) {
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+        e.preventDefault();
+        const next = tabs[(idx + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];
+        activateTab(next);
+        next.focus();
+      }
+    });
+  });
+
+  // Chart.js vitals trend (3M / 6M / 12M)
+  const rawEl = document.getElementById('vitals-chart-data');
+  const allPoints = rawEl ? JSON.parse(rawEl.textContent || '[]') : [];
+  const canvas = document.getElementById('vitalsTrendChart');
+  const chartWrap = document.getElementById('chartWrap');
+  const chartEmpty = document.getElementById('chartEmpty');
+  let chartInstance = null;
+
+  function renderChart(months) {
+    const cutoff = new Date();
+    cutoff.setMonth(cutoff.getMonth() - months);
+    const filtered = allPoints.filter(function (pt) {
+      const d = new Date(pt.date + 'T00:00:00');
+      return d >= cutoff && (pt.systolic !== null || pt.diastolic !== null || pt.weight !== null);
+    });
+
+    if (!filtered.length || typeof Chart === 'undefined') {
+      chartWrap.style.display = 'none';
+      chartEmpty.style.display = 'block';
+      return;
+    }
+    chartWrap.style.display = 'block';
+    chartEmpty.style.display = 'none';
+
+    const labels = filtered.map(function (p) { return p.label; });
+    const systolic = filtered.map(function (p) { return p.systolic; });
+    const diastolic = filtered.map(function (p) { return p.diastolic; });
+    const weight = filtered.map(function (p) { return p.weight; });
+
+    if (chartInstance) chartInstance.destroy();
+    chartInstance = new Chart(canvas, {
+      type: 'line',
+      data: {
+        labels: labels,
+        datasets: [
+          {
+            label: 'Systolic BP (mmHg)',
+            data: systolic,
+            borderColor: '#b45c55',
+            backgroundColor: 'rgba(180, 92, 85, 0.12)',
+            tension: 0.25,
+            spanGaps: true,
+            yAxisID: 'yBp'
+          },
+          {
+            label: 'Diastolic BP (mmHg)',
+            data: diastolic,
+            borderColor: '#a77b31',
+            backgroundColor: 'rgba(167, 123, 49, 0.12)',
+            tension: 0.25,
+            spanGaps: true,
+            yAxisID: 'yBp'
+          },
+          {
+            label: 'Weight (kg)',
+            data: weight,
+            borderColor: '#245b59',
+            backgroundColor: 'rgba(36, 91, 89, 0.12)',
+            borderDash: [5, 4],
+            tension: 0.25,
+            spanGaps: true,
+            yAxisID: 'yWeight'
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
+        scales: {
+          yBp: {
+            type: 'linear',
+            position: 'left',
+            title: { display: true, text: 'Blood Pressure (mmHg)' }
+          },
+          yWeight: {
+            type: 'linear',
+            position: 'right',
+            grid: { drawOnChartArea: false },
+            title: { display: true, text: 'Weight (kg)' }
+          }
+        }
+      }
+    });
+  }
+
+  document.querySelectorAll('.range-btn').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      document.querySelectorAll('.range-btn').forEach(function (b) {
+        b.classList.remove('active');
+        b.setAttribute('aria-pressed', 'false');
+      });
+      btn.classList.add('active');
+      btn.setAttribute('aria-pressed', 'true');
+      renderChart(parseInt(btn.dataset.months, 10) || 12);
+    });
+  });
+  renderChart(12);
+
+  // Leaflet home-pin map
+  const mapEl = document.getElementById('seniorLocationMap');
+  if (mapEl && typeof L !== 'undefined') {
+    const lat = parseFloat(mapEl.dataset.lat);
+    const lng = parseFloat(mapEl.dataset.lng);
+    if (!Number.isNaN(lat) && !Number.isNaN(lng)) {
+      const map = L.map(mapEl).setView([lat, lng], 15);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '&copy; OpenStreetMap contributors'
+      }).addTo(map);
+      const popup = document.createElement('div');
+      const title = document.createElement('strong');
+      title.textContent = mapEl.dataset.name || '';
+      popup.appendChild(title);
+      const addr = (mapEl.dataset.address || '').trim();
+      if (addr) {
+        popup.appendChild(document.createElement('br'));
+        popup.appendChild(document.createTextNode(addr));
+      }
+      L.marker([lat, lng]).addTo(map).bindPopup(popup).openPopup();
+    }
+  }
+})();
+</script>
+{% endblock %}

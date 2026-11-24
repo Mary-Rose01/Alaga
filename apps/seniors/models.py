@@ -1,7 +1,41 @@
+from datetime import date
 # pyrefly: ignore [missing-import]
 from django.conf import settings
 # pyrefly: ignore [missing-import]
 from django.db import models
+
+
+class SeniorCitizenQuerySet(models.QuerySet):
+    """Reusable access-control queryset for SeniorCitizen records."""
+
+    def visible_to(self, user):
+        """
+        Scope seniors to what the user is permitted to view:
+        - MHO: seniors in the user's LGU (or all seniors when no LGU is set on the user).
+        - BHW: seniors with an active assignment to that worker.
+        - Anyone else: empty queryset (callers using get_object_or_404 return 404).
+        """
+        if not user or not getattr(user, 'is_authenticated', False):
+            return self.none()
+
+        role = getattr(user, 'role', '')
+        if role == 'MHO':
+            user_lgu = (
+                getattr(user, 'lgu', None)
+                or getattr(user, 'city_municipality', None)
+                or ''
+            ).strip()
+            if user_lgu:
+                return self.filter(city_municipality__iexact=user_lgu)
+            return self
+
+        if role == 'BHW':
+            return self.filter(
+                assignments__worker=user,
+                assignments__unassigned_at__isnull=True,
+            ).distinct()
+
+        return self.none()
 
 
 class ChronicCondition(models.Model):
@@ -117,11 +151,46 @@ class SeniorCitizen(models.Model):
     # timestamp
     updated_at = models.DateTimeField(auto_now=True)
 
+    objects = SeniorCitizenQuerySet.as_manager()
+
     class Meta:
         db_table = 'seniors_seniorcitizen'
         verbose_name = 'Senior Citizen'
         verbose_name_plural = 'Senior Citizens'
         ordering = ['last_name', 'first_name']
+
+    @property
+    def age(self):
+        """Derived age in years (computed at date_of_death if deceased)."""
+        if not self.birth_date:
+            return None
+        ref = self.date_of_death or date.today()
+        return (
+            ref.year
+            - self.birth_date.year
+            - ((ref.month, ref.day) < (self.birth_date.month, self.birth_date.day))
+        )
+
+    @property
+    def full_name(self):
+        parts = [self.first_name, self.middle_name, self.last_name, self.suffix]
+        return ' '.join(p.strip() for p in parts if p and p.strip())
+
+    @property
+    def is_deceased(self):
+        return bool(
+            self.date_of_death or (self.status or '').strip().lower() == 'deceased'
+        )
+
+    @property
+    def is_archived(self):
+        return bool(
+            self.archived_at or (self.status or '').strip().lower() == 'archived'
+        )
+
+    @property
+    def is_read_only(self):
+        return self.is_deceased or self.is_archived
 
     def __str__(self):
         return f"{self.last_name}, {self.first_name} {self.middle_name}".strip()

@@ -7,20 +7,25 @@ from apps.seniors.models import SeniorAssignment, SeniorCitizen
 from .models import HealthVisit
 
 
+def _scope_visits(visits, user):
+    """Apply reusable SeniorCitizen visibility rules to a HealthVisit queryset."""
+    role = getattr(user, 'role', '')
+    user_lgu = (getattr(user, 'lgu', None) or getattr(user, 'city_municipality', None) or '').strip()
+    if role == 'MHO' and not user_lgu:
+        return visits
+    return visits.filter(senior__in=SeniorCitizen.objects.visible_to(user))
+
+
 @login_required
 def health_alerts_view(request):
     """Display existing visit alerts and follow-up dates; does not create data."""
-    visits = HealthVisit.objects.select_related('senior', 'worker').filter(
-        Q(alert_level__isnull=False) & ~Q(alert_level__exact='')
-        | Q(follow_up_date__isnull=False)
+    visits = _scope_visits(
+        HealthVisit.objects.select_related('senior', 'worker').filter(
+            Q(alert_level__isnull=False) & ~Q(alert_level__exact='')
+            | Q(follow_up_date__isnull=False)
+        ),
+        request.user,
     )
-
-    # BHWs only see alerts for seniors currently assigned to them.
-    if getattr(request.user, 'role', '') == 'BHW':
-        assigned_ids = SeniorAssignment.objects.filter(
-            worker=request.user, unassigned_at__isnull=True
-        ).values_list('senior_id', flat=True)
-        visits = visits.filter(senior_id__in=assigned_ids)
 
     level = request.GET.get('level', '').strip()
     search = request.GET.get('q', '').strip()
@@ -49,15 +54,6 @@ def health_alerts_view(request):
     return render(request, 'visits/health_alerts.html', context)
 
 
-def _visible_senior_ids(user):
-    """Seniors a BHW may see (currently assigned); None means unrestricted."""
-    if getattr(user, 'role', '') == 'BHW':
-        return SeniorAssignment.objects.filter(
-            worker=user, unassigned_at__isnull=True
-        ).values_list('senior_id', flat=True)
-    return None
-
-
 @login_required
 def visit_log_view(request):
     """
@@ -66,10 +62,10 @@ def visit_log_view(request):
     visits_healthvisit -> seniors_seniorcitizen (INNER JOIN, senior_id) and
     visits_healthvisit -> accounts_customuser (LEFT OUTER JOIN, worker_id).
     """
-    visits = HealthVisit.objects.select_related('senior', 'worker')
-    ids = _visible_senior_ids(request.user)
-    if ids is not None:
-        visits = visits.filter(senior_id__in=ids)
+    visits = _scope_visits(
+        HealthVisit.objects.select_related('senior', 'worker'),
+        request.user,
+    )
 
     search = request.GET.get('q', '').strip()
     if search:
@@ -109,14 +105,12 @@ def overdue_visits_view(request):
     )
     seniors = (
         SeniorCitizen.objects
+        .visible_to(request.user)
         .filter(archived_at__isnull=True, date_of_death__isnull=True)
         .exclude(id__in=Subquery(recent_visits))  # outer
         .annotate(last_visit=Subquery(last_visit))
         .order_by('last_visit', 'last_name')
     )
-    ids = _visible_senior_ids(request.user)
-    if ids is not None:
-        seniors = seniors.filter(pk__in=ids)
 
     now = timezone.now()
     rows = list(seniors)

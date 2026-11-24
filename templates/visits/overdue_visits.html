@@ -27,7 +27,7 @@
       <tbody>
         {% for s in seniors %}
         <tr>
-          <td><strong>{{ s.last_name }}, {{ s.first_name }}</strong></td>
+          <td><a href="{% url 'senior_detail' s.pk %}"><strong>{{ s.last_name }}, {{ s.first_name }}</strong></a></td>
           <td>{{ s.barangay|default:'—' }}</td>
           <td>{{ s.contact_number|default:'—' }}</td>
           <td>{% if s.last_visit %}{{ s.last_visit|date:'M d, Y' }}{% else %}Never visited{% endif %}</td>

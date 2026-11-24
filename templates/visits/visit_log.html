@@ -32,7 +32,7 @@
         {% for v in visits %}
         <tr>
           <td>{{ v.visited_at|date:'M d, Y' }}</td>
-          <td><strong>{{ v.senior.last_name }}, {{ v.senior.first_name }}</strong></td>
+          <td><a href="{% url 'senior_detail' v.senior.pk %}"><strong>{{ v.senior.last_name }}, {{ v.senior.first_name }}</strong></a></td>
           <td>{{ v.senior.barangay|default:'—' }}</td>
           <td>{{ v.worker.get_full_name|default:v.worker.username|default:'—' }}</td>
           <td>{{ v.visit_type|default:'—' }}</td>
