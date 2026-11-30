@@ -1,0 +1,196 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Senior Map | ALAGA{% endblock %}
+{% block page_title %}Senior Map{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+  integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" crossorigin="">
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" crossorigin="">
+<link rel="stylesheet" href="{% static 'css/senior_map.css' %}?v=2">
+{% endblock %}
+
+{% block content %}
+<div class="senior-map-page"
+  id="seniorMapApp"
+  data-endpoint="{{ map_data_url }}"
+  data-default-lat="{{ default_center.lat }}"
+  data-default-lng="{{ default_center.lng }}"
+  data-default-zoom="{{ default_center.zoom }}"
+  data-is-mho="{% if is_mho %}true{% else %}false{% endif %}">
+
+  <!-- Summary & Controls Header -->
+  <div class="map-toolbar">
+    <div class="map-toolbar-left">
+      <div class="map-summary" id="mapSummary" role="status" aria-live="polite">
+        Loading senior locations…
+      </div>
+      <button type="button" class="btn secondary btn-sm" id="missingLocBtn" hidden>
+        View seniors without location (<span id="missingLocBtnCount">0</span>)
+      </button>
+    </div>
+    <div class="map-toolbar-right">
+      <button type="button" class="btn secondary btn-sm map-filter-toggle" id="filterToggleBtn"
+        aria-expanded="false" aria-controls="mapFilterPanel">
+        Filters
+      </button>
+    </div>
+  </div>
+
+  <!-- Truncation / Error Banners -->
+  <div class="map-notice map-notice-warn" id="mapTruncatedNotice" hidden role="status">
+    Showing the first 2,000 seniors matching your filters. Narrow your filters to view specific areas.
+  </div>
+  <div class="map-notice map-notice-error" id="mapErrorNotice" hidden role="alert">
+    <span id="mapErrorText">Unable to load senior locations.</span>
+    <button type="button" class="btn secondary btn-sm" id="mapRetryBtn">Retry</button>
+  </div>
+
+  <!-- Main Map Workspace -->
+  <div class="map-workspace">
+    <!-- Filter Panel -->
+    <aside class="map-filters panel" id="mapFilterPanel" aria-label="Map filters">
+      <div class="map-filters-head">
+        <h2>Filters</h2>
+        <button type="button" class="text-btn" id="resetFiltersBtn">Reset filters</button>
+      </div>
+
+      <form id="mapFilterForm" class="map-filter-form" onsubmit="return false;">
+        <div class="field">
+          <label for="filterSearch">Search by name</label>
+          <input type="search" id="filterSearch" name="q" placeholder="Last or first name…" autocomplete="off">
+        </div>
+
+        <fieldset class="map-fieldset">
+          <legend>Alert level</legend>
+          <label class="map-check">
+            <input type="checkbox" name="alert_level" value="critical">
+            <span class="pin-swatch pin-swatch-critical" aria-hidden="true">!</span>
+            <span>Critical</span>
+          </label>
+          <label class="map-check">
+            <input type="checkbox" name="alert_level" value="warning">
+            <span class="pin-swatch pin-swatch-warning" aria-hidden="true">&#9650;</span>
+            <span>Warning</span>
+          </label>
+          <label class="map-check">
+            <input type="checkbox" name="alert_level" value="normal">
+            <span class="pin-swatch pin-swatch-normal" aria-hidden="true">&#10003;</span>
+            <span>Normal</span>
+          </label>
+          <label class="map-check">
+            <input type="checkbox" name="alert_level" value="none">
+            <span class="pin-swatch pin-swatch-none" aria-hidden="true">&ndash;</span>
+            <span>No visit yet</span>
+          </label>
+        </fieldset>
+
+        <div class="field">
+          <label for="filterBarangay">Barangay</label>
+          <select id="filterBarangay" name="barangay">
+            <option value="">All barangays</option>
+            {% for brgy in barangays %}
+            <option value="{{ brgy }}">{{ brgy }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="filterCondition">Chronic condition</label>
+          <select id="filterCondition" name="condition">
+            <option value="">All conditions</option>
+            {% for cond in conditions %}
+            <option value="{{ cond.id }}">{{ cond.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        {% if is_mho %}
+        <div class="field">
+          <label for="filterWorker">Assigned BHW</label>
+          <select id="filterWorker" name="assigned_worker">
+            <option value="">All workers</option>
+            {% for w in bhw_workers %}
+            <option value="{{ w.id }}">{% if w.last_name or w.first_name %}{{ w.last_name }}, {{ w.first_name }}{% else %}{{ w.username }}{% endif %}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <label class="map-check map-check-standalone">
+          <input type="checkbox" id="filterIncludeInactive" name="include_inactive" value="1">
+          <span>Include inactive (archived, deceased, transferred)</span>
+        </label>
+        {% endif %}
+      </form>
+
+      <!-- Legend -->
+      <div class="map-legend" aria-label="Pin legend">
+        <h3>Legend</h3>
+        <ul class="legend-list">
+          <li>
+            <span class="pin-swatch pin-swatch-critical" aria-hidden="true">!</span>
+            <span><b>Critical</b> — urgent vital alert</span>
+          </li>
+          <li>
+            <span class="pin-swatch pin-swatch-warning" aria-hidden="true">&#9650;</span>
+            <span><b>Warning</b> — elevated / follow-up</span>
+          </li>
+          <li>
+            <span class="pin-swatch pin-swatch-normal" aria-hidden="true">&#10003;</span>
+            <span><b>Normal</b> — latest visit normal</span>
+          </li>
+          <li>
+            <span class="pin-swatch pin-swatch-none" aria-hidden="true">&ndash;</span>
+            <span><b>No visit yet</b> — no recorded visit</span>
+          </li>
+        </ul>
+      </div>
+    </aside>
+
+    <!-- Map Canvas Container -->
+    <section class="map-canvas-wrap" aria-label="Interactive senior citizen map">
+      <div id="seniorMap" class="senior-map-canvas"></div>
+
+      <div class="map-overlay map-loading" id="mapLoading" hidden role="status" aria-live="polite">
+        <span class="map-spinner" aria-hidden="true"></span>
+        <span>Updating map…</span>
+      </div>
+
+      <div class="map-overlay map-empty" id="mapEmptyState" hidden role="status">
+        <div class="map-empty-card">
+          <h3>No seniors with recorded locations</h3>
+          <p id="mapEmptyText">No seniors match the current filters, or none have map coordinates yet.</p>
+          <button type="button" class="btn secondary btn-sm" id="emptyResetBtn">Reset filters</button>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<!-- Missing Location Modal -->
+<dialog id="missingLocDialog" class="map-modal" aria-labelledby="missingLocTitle">
+  <div class="map-modal-head">
+    <div>
+      <h2 id="missingLocTitle">Seniors without recorded location</h2>
+      <p class="map-modal-sub">Open a senior's edit page to pin their home coordinates on the map.</p>
+    </div>
+    <button type="button" class="icon-btn" id="closeMissingDialogBtn" aria-label="Close modal">&times;</button>
+  </div>
+  <div class="map-modal-body">
+    <ul class="missing-loc-list" id="missingLocList"></ul>
+    <p class="map-modal-note" id="missingLocCapNote" hidden></p>
+  </div>
+  <div class="map-modal-foot">
+    <button type="button" class="btn secondary btn-sm" id="doneMissingDialogBtn">Close</button>
+  </div>
+</dialog>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+  integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js" crossorigin=""></script>
+<script src="{% static 'js/senior_map.js' %}?v=3"></script>
+{% endblock %}

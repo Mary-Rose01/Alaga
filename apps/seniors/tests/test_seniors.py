@@ -8,7 +8,7 @@ from django.utils import timezone
 
 from apps.visits.models import HealthVisit
 
-from .models import (
+from apps.seniors.models import (
     ChronicCondition, EmergencyContact, SeniorAllergy, SeniorAssignment,
     SeniorCitizen, SeniorCondition, SeniorMedication,
 )

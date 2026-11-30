@@ -1,5 +1,6 @@
 import random
 from datetime import timedelta
+from decimal import Decimal
 
 from django.core.management.base import BaseCommand
 from django.db import transaction
@@ -54,14 +55,29 @@ class Command(BaseCommand):
 
         conds = [ChronicCondition.objects.get_or_create(name=n)[0] for n in CONDITIONS]
 
+        # Sample barangay anchor points around Cebu City (leave the last 2 seniors unpinned
+        # so the map's "missing location" counter and modal can be exercised immediately).
+        brgy_centers = {
+            'San Roque': (10.2950, 123.9055),
+            'Poblacion': (10.3157, 123.8854),
+            'Santa Cruz': (10.3088, 123.8932),
+            'San Isidro': (10.3245, 123.8980),
+        }
+
         seniors = []
         for i, (fn, ln, sex, year, brgy) in enumerate(SENIORS):
+            if i < len(SENIORS) - 2:
+                base_lat, base_lng = brgy_centers[brgy]
+                lat = Decimal(f'{base_lat + random.uniform(-0.006, 0.006):.6f}')
+                lng = Decimal(f'{base_lng + random.uniform(-0.006, 0.006):.6f}')
+            else:
+                lat, lng = None, None
             s = SeniorCitizen.objects.create(
                 registered_by=bhws[i % 3], first_name=fn, last_name=ln, sex=sex,
                 birth_date=f'{year}-0{(i % 9) + 1}-1{i % 9}', civil_status='Married',
                 contact_number=f'0917{1000000 + i * 1111:07d}', osca_id=f'OSCA-2026-{i + 1:04d}',
-                barangay=brgy, city_municipality='Sample City', province='Sample Province',
-                status='Active')
+                barangay=brgy, city_municipality='Cebu City', province='Cebu',
+                latitude=lat, longitude=lng, status='Active')
             seniors.append(s)
             for c in random.sample(conds, random.randint(1, 2)):
                 SeniorCondition.objects.create(senior=s, condition=c)

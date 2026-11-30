@@ -5,11 +5,12 @@ from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Count, Prefetch, Q
+from django.db.models import Case, CharField, Count, OuterRef, Prefetch, Q, Subquery, Value, When
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 
 from apps.accounts.audit import log_action
 from apps.accounts.pagination import paginate_queryset
@@ -23,7 +24,7 @@ from apps.accounts.permissions import (
 from apps.visits.alerts import vital_status
 from apps.visits.models import HealthVisit
 
-from .forms import SeniorEditForm, SeniorRegistrationForm
+from .forms import SeniorEditForm, SeniorRegistrationForm, is_outside_philippines
 from .models import (
     ChronicCondition,
     EmergencyContact,
@@ -189,7 +190,9 @@ def senior_register_view(request):
                     f'A senior record for {duplicate.full_name} born on {duplicate.birth_date} already exists.',
                 )
                 messages.error(request, 'Duplicate senior registration prevented.')
-                return render(request, 'seniors/senior_register.html', {'form': form})
+                response = render(request, 'seniors/senior_register.html', {'form': form})
+                response['Referrer-Policy'] = 'strict-origin-when-cross-origin'
+                return response
 
             with transaction.atomic():
                 senior = form.save(commit=False)
@@ -216,6 +219,11 @@ def senior_register_view(request):
                         assigned_by=request.user, is_primary=True,
                     )
                 log_action(request.user, 'senior.create', senior, {'barangay': senior.barangay})
+            if is_outside_philippines(senior.latitude, senior.longitude):
+                messages.warning(
+                    request,
+                    'The saved coordinates appear to be outside the Philippines. Please verify the map pin.',
+                )
             messages.success(request, f'{senior} was registered successfully.')
             return redirect('senior_list')
         messages.error(request, 'Please correct the highlighted fields.')
@@ -223,7 +231,9 @@ def senior_register_view(request):
         form = SeniorRegistrationForm(initial={
             'city_municipality': 'Danao City', 'province': 'Cebu',
         })
-    return render(request, 'seniors/senior_register.html', {'form': form})
+    response = render(request, 'seniors/senior_register.html', {'form': form})
+    response['Referrer-Policy'] = 'strict-origin-when-cross-origin'
+    return response
 
 
 @approved_required
@@ -239,13 +249,20 @@ def senior_edit_view(request, pk):
         if form.is_valid():
             updated = form.save()
             log_action(request.user, 'senior.update', updated, {'fields': form.changed_data})
+            if is_outside_philippines(updated.latitude, updated.longitude):
+                messages.warning(
+                    request,
+                    'The saved coordinates appear to be outside the Philippines. Please verify the map pin.',
+                )
             messages.success(request, f'{updated.full_name} was updated.')
             return redirect('senior_detail', pk=updated.pk)
         messages.error(request, 'Please correct the errors below.')
     else:
         form = SeniorEditForm(instance=senior)
 
-    return render(request, 'seniors/senior_edit.html', {'form': form, 'senior': senior})
+    response = render(request, 'seniors/senior_edit.html', {'form': form, 'senior': senior})
+    response['Referrer-Policy'] = 'strict-origin-when-cross-origin'
+    return response
 
 
 @mho_required
@@ -436,3 +453,232 @@ def bhw_workload_view(request):
         'total_assignments': all_active_assignments.count(),
         'unassigned_count': unassigned_seniors.count(),
     })
+
+
+MAX_MAP_SENIORS = 2000
+MAX_MISSING_LOCATION_LIST = 200
+VALID_MAP_ALERT_LEVELS = frozenset({'critical', 'warning', 'normal', 'none'})
+VALID_MAP_STATUSES = frozenset({'active', 'archived', 'deceased', 'transferred', 'inactive', 'all'})
+DEFAULT_MAP_CENTER = {'lat': 10.3157, 'lng': 123.8854, 'zoom': 13}
+
+
+def _parse_positive_int(raw):
+    try:
+        val = int((raw or '').strip())
+        return val if val > 0 else None
+    except (ValueError, TypeError):
+        return None
+
+
+def _is_truthy(raw):
+    return (raw or '').strip().lower() in ('1', 'true', 'yes', 'on')
+
+
+@approved_required
+@require_GET
+def senior_map_view(request):
+    """Interactive Senior Citizen Map page scoped to the logged-in user."""
+    user_is_mho = is_mho(request.user)
+    visible_qs = SeniorCitizen.objects.visible_to(request.user)
+
+    barangays = list(
+        visible_qs.exclude(barangay='')
+        .values_list('barangay', flat=True)
+        .distinct()
+        .order_by('barangay')
+    )
+    conditions = list(ChronicCondition.objects.order_by('name').values('id', 'name'))
+    bhw_workers = (
+        list(
+            User.objects.filter(role='BHW', is_active=True, is_approved=True)
+            .order_by('last_name', 'first_name', 'username')
+            .values('id', 'first_name', 'last_name', 'username')
+        )
+        if user_is_mho
+        else []
+    )
+
+    response = render(request, 'seniors/senior_map.html', {
+        'barangays': barangays,
+        'conditions': conditions,
+        'bhw_workers': bhw_workers,
+        'is_mho': user_is_mho,
+        'map_data_url': reverse('senior_map_data'),
+        'default_center': DEFAULT_MAP_CENTER,
+    })
+    # OpenStreetMap tile servers require a valid Referer header (Django defaults to 'same-origin').
+    response['Referrer-Policy'] = 'strict-origin-when-cross-origin'
+    return response
+
+
+@approved_required
+@require_GET
+def senior_map_data_view(request):
+    """
+    Minimal JSON feed for the Senior Citizen Map.
+    Enforces server-side scoping, parameter validation, audit logging, and no-store caching.
+    """
+    user_is_mho = is_mho(request.user)
+    qs = SeniorCitizen.objects.visible_to(request.user)
+    applied_filters = {}
+
+    # ── Status / inactive filtering (MHO-only for inactive records) ─────────
+    raw_status = (request.GET.get('status') or '').strip().lower()
+    include_inactive = user_is_mho and _is_truthy(request.GET.get('include_inactive'))
+
+    if user_is_mho and raw_status in VALID_MAP_STATUSES:
+        applied_filters['status'] = raw_status
+        if raw_status == 'active':
+            qs = qs.exclude_inactive()
+        elif raw_status == 'archived':
+            qs = qs.filter(Q(archived_at__isnull=False) | Q(status__iexact='archived'))
+        elif raw_status == 'deceased':
+            qs = qs.filter(Q(date_of_death__isnull=False) | Q(status__iexact='deceased'))
+        elif raw_status == 'transferred':
+            qs = qs.filter(Q(status__iexact='transferred') | ~Q(transferred_to=''))
+        elif raw_status == 'inactive':
+            qs = qs.filter(
+                Q(archived_at__isnull=False)
+                | Q(date_of_death__isnull=False)
+                | Q(status__iexact='archived')
+                | Q(status__iexact='deceased')
+                | Q(status__iexact='transferred')
+                | ~Q(transferred_to='')
+            )
+        # 'all' keeps both active and inactive
+    elif include_inactive:
+        applied_filters['include_inactive'] = True
+    else:
+        qs = qs.exclude_inactive()
+
+    # ── Standard filters ────────────────────────────────────────────────────
+    barangay = (request.GET.get('barangay') or '').strip()[:100]
+    if barangay:
+        qs = qs.filter(barangay__iexact=barangay)
+        applied_filters['barangay'] = barangay
+
+    condition_id = _parse_positive_int(request.GET.get('condition'))
+    if condition_id is not None:
+        qs = qs.filter(conditions__condition_id=condition_id).distinct()
+        applied_filters['condition'] = condition_id
+
+    if user_is_mho:
+        worker_id = _parse_positive_int(request.GET.get('assigned_worker'))
+        if worker_id is not None:
+            qs = qs.filter(
+                assignments__worker_id=worker_id,
+                assignments__unassigned_at__isnull=True,
+            ).distinct()
+            applied_filters['assigned_worker'] = worker_id
+
+    search_q = (request.GET.get('q') or '').strip()[:100]
+    if search_q:
+        qs = qs.filter(Q(first_name__icontains=search_q) | Q(last_name__icontains=search_q))
+        applied_filters['q'] = search_q
+
+    # ── Latest active visit subquery (avoids N+1 queries) ───────────────────
+    latest_visit_qs = HealthVisit.objects.filter(
+        senior=OuterRef('pk'),
+        archived_at__isnull=True,
+    ).order_by('-visited_at', '-id')
+
+    qs = qs.annotate(
+        latest_visit_at=Subquery(latest_visit_qs.values('visited_at')[:1]),
+        latest_alert_raw=Subquery(latest_visit_qs.values('alert_level')[:1]),
+    ).annotate(
+        effective_alert=Case(
+            When(latest_visit_at__isnull=True, then=Value('none')),
+            When(latest_alert_raw__iexact='critical', then=Value('critical')),
+            When(latest_alert_raw__iexact='warning', then=Value('warning')),
+            default=Value('normal'),
+            output_field=CharField(),
+        )
+    )
+
+    # ── Alert level filter (multi-select or comma-separated) ────────────────
+    raw_alerts = request.GET.getlist('alert_level')
+    parsed_alerts = []
+    for item in raw_alerts:
+        for token in item.split(','):
+            norm = token.strip().lower()
+            if norm in VALID_MAP_ALERT_LEVELS and norm not in parsed_alerts:
+                parsed_alerts.append(norm)
+    if parsed_alerts:
+        qs = qs.filter(effective_alert__in=parsed_alerts)
+        applied_filters['alert_level'] = parsed_alerts
+
+    # ── Separate seniors without coordinates vs. mappable seniors ───────────
+    missing_qs = qs.filter(Q(latitude__isnull=True) | Q(longitude__isnull=True))
+    missing_location_count = missing_qs.count()
+    missing_rows = list(
+        missing_qs.order_by('last_name', 'first_name')
+        .values('id', 'first_name', 'last_name')[:MAX_MISSING_LOCATION_LIST]
+    )
+    missing_location_seniors = [
+        {
+            'id': row['id'],
+            'name': f"{row['last_name']}, {row['first_name']}",
+            'edit_url': reverse('senior_edit', args=[row['id']]),
+        }
+        for row in missing_rows
+    ]
+
+    mapped_rows = list(
+        qs.filter(latitude__isnull=False, longitude__isnull=False)
+        .order_by('last_name', 'first_name')
+        .values(
+            'id',
+            'first_name',
+            'last_name',
+            'latitude',
+            'longitude',
+            'barangay',
+            'effective_alert',
+            'latest_visit_at',
+        )[: MAX_MAP_SENIORS + 1]
+    )
+    truncated = len(mapped_rows) > MAX_MAP_SENIORS
+    if truncated:
+        mapped_rows = mapped_rows[:MAX_MAP_SENIORS]
+
+    seniors_payload = [
+        {
+            'id': row['id'],
+            'name': f"{row['last_name']}, {row['first_name']}",
+            'lat': float(row['latitude']),
+            'lng': float(row['longitude']),
+            'alert_level': row['effective_alert'],
+            'barangay': row['barangay'] or '',
+            'last_visit': (
+                timezone.localdate(row['latest_visit_at']).isoformat()
+                if row['latest_visit_at'] is not None
+                else None
+            ),
+            'url': reverse('senior_detail', args=[row['id']]),
+        }
+        for row in mapped_rows
+    ]
+
+    log_action(
+        request.user,
+        'viewed_map',
+        changes={
+            'filters': applied_filters,
+            'returned_count': len(seniors_payload),
+            'missing_location_count': missing_location_count,
+            'truncated': truncated,
+        },
+    )
+
+    payload = {
+        'count': len(seniors_payload),
+        'missing_location_count': missing_location_count,
+        'seniors': seniors_payload,
+        'missing_location_seniors': missing_location_seniors,
+    }
+    if truncated:
+        payload['truncated'] = True
+
+    response = JsonResponse(payload)
+    response['Cache-Control'] = 'no-store'
+    return response

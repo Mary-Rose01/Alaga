@@ -47,6 +47,16 @@ class SeniorCitizenQuerySet(models.QuerySet):
         """Seniors who are not archived or deceased."""
         return self.filter(archived_at__isnull=True, date_of_death__isnull=True)
 
+    def exclude_inactive(self):
+        """Exclude archived, deceased, or transferred seniors."""
+        return (
+            self.filter(archived_at__isnull=True, date_of_death__isnull=True)
+            .exclude(status__iexact='archived')
+            .exclude(status__iexact='deceased')
+            .exclude(status__iexact='transferred')
+            .filter(transferred_to='')
+        )
+
 
 class ChronicCondition(models.Model):
     """
