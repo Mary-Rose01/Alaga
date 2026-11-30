@@ -9,9 +9,10 @@
     <h1>BHW Workload &amp; Assignment</h1>
     <p>Manage active senior citizen assignments across health workers.</p>
   </div>
-  <a href="{% url 'home' %}" class="btn secondary">Back to Dashboard</a>
+  <a href="{% url 'home' %}" class="text-btn subtle-back-link">&larr; Back to Dashboard</a>
 </div>
 
+<!-- 1. Summary Cards -->
 <div class="stats-grid">
   <div class="stat-card">
     <div class="stat-icon">
@@ -39,73 +40,230 @@
   </div>
 </div>
 
-<div class="dashboard-grid">
-  <section class="panel">
-    <div class="section-head">
-      <div>
-        <h2>Assign a senior citizen</h2>
-        <p>Reassigning a senior automatically closes their previous active assignment.</p>
-      </div>
+<!-- 2. Full-Width Compact Assignment Form -->
+<section class="panel assignment-form-panel">
+  <div class="section-head">
+    <div>
+      <h2>Assign a senior citizen</h2>
+      <p>Reassigning a senior automatically closes their previous active assignment.</p>
     </div>
-    <form method="post">
-      {% csrf_token %}
-      <label class="field">
-        <span>Senior citizen</span>
-        <select id="senior_id" name="senior_id" required>
-          <option value="">Choose senior citizen</option>
-          {% for senior in unassigned_seniors %}
-          <option value="{{ senior.pk }}">{{ senior.last_name }}, {{ senior.first_name }}</option>
-          {% endfor %}
-          {% for assignment in assignments %}
-          <option value="{{ assignment.senior_id }}">{{ assignment.senior.last_name }}, {{ assignment.senior.first_name }} (reassign)</option>
-          {% endfor %}
-        </select>
-      </label>
-      <label class="field">
-        <span>Assign to BHW</span>
-        <select id="worker_id" name="worker_id" required>
-          <option value="">Choose BHW</option>
-          {% for worker in workers %}
-          <option value="{{ worker.pk }}">{{ worker.get_full_name|default:worker.username }} · {{ worker.active_senior_count }} assigned</option>
-          {% endfor %}
-        </select>
-      </label>
-      <button class="btn primary" type="submit" style="margin-top:.5rem">Save assignment</button>
-    </form>
-  </section>
+  </div>
 
-  <section class="panel">
-    <div class="section-head">
-      <div>
-        <h2>Current assignments</h2>
+  <form method="post" class="assignment-inline-form" id="assignmentForm">
+    {% csrf_token %}
+    <input type="hidden" name="page" value="{{ page_obj.number }}">
+    <input type="hidden" name="q" value="{{ search_query }}">
+
+    <!-- Searchable, scrollable Senior Citizen picker (max 8 visible options) -->
+    <div class="field senior-picker-field">
+      <label for="seniorPickerBtn">Senior citizen</label>
+      <input type="hidden" id="senior_id" name="senior_id" value="{{ preselected_senior }}" required>
+      <div class="senior-picker" id="seniorPicker">
+        <button type="button" class="senior-picker-trigger" id="seniorPickerBtn" aria-haspopup="listbox" aria-expanded="false" aria-controls="seniorPickerMenu">
+          <span class="senior-picker-label" id="seniorPickerLabel">Choose senior citizen</span>
+          <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div class="senior-picker-menu" id="seniorPickerMenu" hidden>
+          <div class="senior-picker-search-wrap">
+            <input type="search" id="seniorPickerSearch" placeholder="Filter by name or ID..." autocomplete="off" aria-label="Filter senior citizens">
+          </div>
+          <div class="senior-picker-list" id="seniorPickerList" role="listbox" aria-label="Eligible senior citizens">
+            {% for s in dropdown_seniors %}
+            <button type="button"
+                    class="senior-picker-option{% if preselected_senior == s.id|stringformat:'s' %} is-selected{% endif %}"
+                    role="option"
+                    aria-selected="{% if preselected_senior == s.id|stringformat:'s' %}true{% else %}false{% endif %}"
+                    data-value="{{ s.id }}"
+                    data-label="{{ s.label }}"
+                    data-search="{{ s.label|lower }} {{ s.meta|lower }} {{ s.id }}">
+              <span class="opt-name">{{ s.label }}</span>
+              <small class="opt-meta">{{ s.meta }}</small>
+            </button>
+            {% empty %}
+            <div class="senior-picker-empty">No eligible senior citizens available for assignment.</div>
+            {% endfor %}
+          </div>
+          <div class="senior-picker-empty" id="seniorPickerNoMatch" hidden>No matching senior citizens found.</div>
+        </div>
       </div>
     </div>
-    <div class="table-scroll">
-      <table>
-        <thead>
-          <tr>
-            <th>Senior citizen</th>
-            <th>Barangay</th>
-            <th>Assigned BHW</th>
-            <th>Assigned date</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for assignment in assignments %}
-          <tr>
-            <td><strong>{{ assignment.senior.last_name }}, {{ assignment.senior.first_name }}</strong></td>
-            <td>{{ assignment.senior.barangay|default:'—' }}</td>
-            <td>{{ assignment.worker.get_full_name|default:assignment.worker.username }}</td>
-            <td>{{ assignment.assigned_at|date:'M d, Y' }}</td>
-          </tr>
-          {% empty %}
-          <tr>
-            <td colspan="4" class="empty-state">No active assignments found.</td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
+
+    <!-- Eligible BHW dropdown -->
+    <div class="field">
+      <label for="worker_id">Assign to BHW</label>
+      <select id="worker_id" name="worker_id" required>
+        <option value="">Choose BHW</option>
+        {% for worker in workers %}
+        <option value="{{ worker.pk }}">{{ worker.get_full_name|default:worker.username }} · {{ worker.active_senior_count }} assigned</option>
+        {% endfor %}
+      </select>
     </div>
-  </section>
-</div>
+
+    <div class="assignment-submit-wrap">
+      <button class="btn primary submit-btn" type="submit" {% if not dropdown_seniors or not workers %}disabled{% endif %}>
+        <span class="btn-text">Save assignment</span>
+      </button>
+    </div>
+  </form>
+</section>
+
+<!-- 3. Full-Width Current Assignments Table -->
+<section class="panel assignments-table-panel">
+  <div class="section-head">
+    <div>
+      <h2>Current assignments</h2>
+      <p>Search by senior citizen name/ID or BHW name/username.</p>
+    </div>
+  </div>
+
+  <div class="filterbar">
+    <form method="get" class="assignment-search-form">
+      <label class="searchbox">
+        <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+        <input type="search" name="q" value="{{ search_query }}" placeholder="Search senior citizen or BHW..." aria-label="Search current assignments">
+      </label>
+      <button class="btn primary" type="submit">Search</button>
+      {% if search_query %}
+        <a class="btn secondary" href="{% url 'bhw_workload' %}">Clear</a>
+      {% endif %}
+    </form>
+  </div>
+
+  <div class="table-scroll">
+    <table class="assignments-table">
+      <thead>
+        <tr>
+          <th>Senior citizen</th>
+          <th>Barangay</th>
+          <th>Assigned BHW</th>
+          <th>Assigned date</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for assignment in assignments %}
+        <tr>
+          <td>
+            <a href="{% url 'senior_detail' assignment.senior.pk %}">
+              <strong>{{ assignment.senior.last_name }}, {{ assignment.senior.first_name }}</strong>
+            </a>
+          </td>
+          <td>{{ assignment.senior.barangay|default:'—' }}</td>
+          <td>{{ assignment.worker.get_full_name|default:assignment.worker.username }}</td>
+          <td>{{ assignment.assigned_at|date:'M d, Y' }}</td>
+        </tr>
+        {% empty %}
+        <tr>
+          <td colspan="4" class="empty-state">
+            {% if search_query %}
+              No assignments matched "{{ search_query }}".
+            {% else %}
+              No active assignments found.
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% include 'includes/pagination.html' with page_obj=page_obj item_label='assignments' pagination_query=pagination_query %}
+</section>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+  const picker = document.getElementById('seniorPicker');
+  if (!picker) return;
+  const hiddenInput = document.getElementById('senior_id');
+  const trigger = document.getElementById('seniorPickerBtn');
+  const labelEl = document.getElementById('seniorPickerLabel');
+  const menu = document.getElementById('seniorPickerMenu');
+  const searchInput = document.getElementById('seniorPickerSearch');
+  const noMatch = document.getElementById('seniorPickerNoMatch');
+  const options = [...picker.querySelectorAll('.senior-picker-option')];
+  const form = document.getElementById('assignmentForm');
+
+  function syncSelectedLabel() {
+    const selected = options.find((opt) => opt.dataset.value === hiddenInput.value);
+    if (selected) {
+      labelEl.textContent = selected.dataset.label;
+      trigger.classList.add('has-value');
+    } else {
+      labelEl.textContent = 'Choose senior citizen';
+      trigger.classList.remove('has-value');
+    }
+  }
+
+  function openMenu() {
+    menu.hidden = false;
+    trigger.setAttribute('aria-expanded', 'true');
+    if (searchInput) {
+      searchInput.value = '';
+      filterOptions('');
+      searchInput.focus();
+    }
+  }
+
+  function closeMenu(returnFocus) {
+    menu.hidden = true;
+    trigger.setAttribute('aria-expanded', 'false');
+    if (returnFocus) trigger.focus();
+  }
+
+  function filterOptions(term) {
+    const q = term.trim().toLowerCase();
+    let visible = 0;
+    options.forEach((opt) => {
+      const match = !q || opt.dataset.search.includes(q);
+      opt.hidden = !match;
+      if (match) visible++;
+    });
+    if (noMatch) noMatch.hidden = !(options.length > 0 && visible === 0);
+  }
+
+  trigger.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (menu.hidden) openMenu(); else closeMenu(false);
+  });
+
+  if (searchInput) {
+    searchInput.addEventListener('input', () => filterOptions(searchInput.value));
+    searchInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); closeMenu(true); }
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const firstVisible = options.find((opt) => !opt.hidden);
+        if (firstVisible) firstVisible.click();
+      }
+    });
+  }
+
+  options.forEach((opt) => {
+    opt.addEventListener('click', () => {
+      hiddenInput.value = opt.dataset.value;
+      options.forEach((o) => {
+        const isSel = o === opt;
+        o.classList.toggle('is-selected', isSel);
+        o.setAttribute('aria-selected', isSel ? 'true' : 'false');
+      });
+      syncSelectedLabel();
+      closeMenu(true);
+    });
+  });
+
+  document.addEventListener('click', (e) => {
+    if (!picker.contains(e.target) && !menu.hidden) closeMenu(false);
+  });
+
+  form.addEventListener('submit', (e) => {
+    if (!hiddenInput.value) {
+      e.preventDefault();
+      openMenu();
+    }
+  });
+
+  syncSelectedLabel();
+})();
+</script>
 {% endblock %}

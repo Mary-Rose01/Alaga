@@ -1,8 +1,11 @@
-from datetime import date
+from datetime import date, timedelta
 # pyrefly: ignore [missing-import]
 from django.conf import settings
 # pyrefly: ignore [missing-import]
 from django.db import models
+from django.utils import timezone
+
+RETENTION_YEARS = 10
 
 
 class SeniorCitizenQuerySet(models.QuerySet):
@@ -16,6 +19,9 @@ class SeniorCitizenQuerySet(models.QuerySet):
         - Anyone else: empty queryset (callers using get_object_or_404 return 404).
         """
         if not user or not getattr(user, 'is_authenticated', False):
+            return self.none()
+        # Accounts still awaiting MHO approval never see senior data.
+        if not getattr(user, 'is_approved', True):
             return self.none()
 
         role = getattr(user, 'role', '')
@@ -36,6 +42,10 @@ class SeniorCitizenQuerySet(models.QuerySet):
             ).distinct()
 
         return self.none()
+
+    def active(self):
+        """Seniors who are not archived or deceased."""
+        return self.filter(archived_at__isnull=True, date_of_death__isnull=True)
 
 
 class ChronicCondition(models.Model):
@@ -191,6 +201,13 @@ class SeniorCitizen(models.Model):
     @property
     def is_read_only(self):
         return self.is_deceased or self.is_archived
+
+    @property
+    def eligible_for_permanent_delete(self):
+        """Archived senior records may only be permanently deleted >= 10 years after archival."""
+        if not self.archived_at:
+            return False
+        return self.archived_at <= timezone.now() - timedelta(days=365 * RETENTION_YEARS)
 
     def __str__(self):
         return f"{self.last_name}, {self.first_name} {self.middle_name}".strip()

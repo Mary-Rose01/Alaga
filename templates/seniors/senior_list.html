@@ -25,7 +25,7 @@
     <button class="btn secondary" type="submit">Apply</button>
     <a class="filter-button" href="{% url 'senior_list' %}">Clear</a>
   </form>
-  <div class="table-meta"><span>{{ seniors|length }} record{{ seniors|length|pluralize }} found</span></div>
+  <div class="table-meta"><span>{{ total_count|default:seniors|length }} record{{ total_count|default:seniors|length|pluralize }} found</span></div>
   <div class="table-scroll">
     <table>
       <thead><tr><th>Senior citizen</th><th>OSCA ID</th><th>Birth date</th><th>Barangay</th><th>Contact</th><th>Status</th></tr></thead>
@@ -37,7 +37,7 @@
           <td>{{ s.birth_date|date:"M d, Y" }}</td>
           <td>{{ s.barangay|default:"—" }}</td>
           <td>{{ s.contact_number|default:"—" }}</td>
-          <td><span class="badge active">{{ s.status|default:"Active" }}</span></td>
+          <td><span class="badge {% if s.is_deceased %}critical{% elif s.is_archived %}unassigned{% else %}active{% endif %}">{{ s.status|default:"Active" }}</span></td>
         </tr>
         {% empty %}
         <tr><td colspan="6"><div class="empty-state"><b>No senior citizens found.</b></div></td></tr>
@@ -45,6 +45,7 @@
       </tbody>
     </table>
   </div>
+  {% include 'includes/pagination.html' with page_obj=page_obj item_label='seniors' pagination_query=pagination_query %}
 </section>
 {% endblock %}
 

@@ -224,11 +224,21 @@
         {% if is_mho %}
           <button type="button" class="btn secondary" disabled title="Read-only record">Reassign</button>
         {% endif %}
+        {% if is_senior_mho and senior.eligible_for_permanent_delete %}
+          <form method="POST" action="{% url 'senior_permanent_delete' senior.pk %}" style="display:inline" onsubmit="return confirm('Permanently delete this record (archived >= 10 years)?');">
+            {% csrf_token %}
+            <button type="submit" class="btn secondary">Permanent Delete</button>
+          </form>
+        {% endif %}
       {% else %}
-        <button type="button" class="btn primary" data-soon="Visit logging form is not yet linked.">Log Visit</button>
-        <button type="button" class="btn secondary" data-soon="Senior edit form is not yet linked.">Edit</button>
+        <a href="{% url 'visit_create' senior.pk %}" class="btn primary">Log Visit</a>
+        <a href="{% url 'senior_edit' senior.pk %}" class="btn secondary">Edit</a>
         {% if is_mho %}
           <a href="{% url 'bhw_workload' %}?senior={{ senior.pk }}" class="btn secondary">Reassign</a>
+          <form method="POST" action="{% url 'senior_archive' senior.pk %}" style="display:inline" onsubmit="return confirm('Archive this senior record?');">
+            {% csrf_token %}
+            <button type="submit" class="btn secondary">Archive</button>
+          </form>
         {% endif %}
       {% endif %}
     </div>

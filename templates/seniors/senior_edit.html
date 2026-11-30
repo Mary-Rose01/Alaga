@@ -1,0 +1,44 @@
+{% extends 'base.html' %}
+{% block title %}Edit {{ senior.full_name }} | ALAGA{% endblock %}
+{% block page_title %}Edit Senior{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <div class="eyebrow">Senior citizen registry</div>
+    <h1>Edit {{ senior.full_name }}</h1>
+    <p>Update demographic or contact information.</p>
+  </div>
+  <a href="{% url 'senior_detail' senior.pk %}" class="btn secondary">Back to Profile</a>
+</div>
+
+<section class="panel">
+  {% if form.non_field_errors %}
+  <div class="alert alert-error">
+    {% for err in form.non_field_errors %}<span>{{ err }}</span>{% endfor %}
+  </div>
+  {% endif %}
+
+  <form method="POST" novalidate>
+    {% csrf_token %}
+    {{ form.updated_at_token }}
+    <div class="form-grid">
+      {% for field in form %}
+        {% if not field.is_hidden %}
+        <div class="field">
+          <label for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} *{% endif %}</label>
+          {{ field }}
+          {% if field.errors %}<span class="field-error">{{ field.errors.0 }}</span>{% endif %}
+        </div>
+        {% endif %}
+      {% endfor %}
+    </div>
+    <div class="form-footer" style="margin-top:1.5rem">
+      <a href="{% url 'senior_detail' senior.pk %}" class="btn secondary">Cancel</a>
+      <button type="submit" class="btn primary submit-btn">
+        <span class="btn-text">Save changes</span>
+      </button>
+    </div>
+  </form>
+</section>
+{% endblock %}

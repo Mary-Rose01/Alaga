@@ -12,7 +12,9 @@
 </div>
 
 {% if form.errors %}
-<div class="alert alert-error"><span>Please review the fields marked below. Required fields are marked *.</span></div>
+<div class="alert alert-error">
+  <span>{% if form.non_field_errors %}{{ form.non_field_errors.0 }}{% else %}Please review the fields marked below. Required fields are marked *.{% endif %}</span>
+</div>
 {% endif %}
 
 <form method="POST" action="{% url 'senior_register' %}" id="seniorForm" novalidate>
@@ -41,37 +43,37 @@
       <!-- Step 1 -->
       <div class="wizard-step" data-step="0" data-title="Personal information">
         <div class="form-grid">
-          <div class="field"><span>First name *</span>{{ form.first_name }}{{ form.first_name.errors }}</div>
-          <div class="field"><span>Middle name</span>{{ form.middle_name }}</div>
-          <div class="field"><span>Last name *</span>{{ form.last_name }}{{ form.last_name.errors }}</div>
-          <div class="field"><span>Suffix</span>{{ form.suffix }}</div>
-          <div class="field"><span>Date of birth *</span>{{ form.birth_date }}<small class="field-hint" id="ageHint"></small>{{ form.birth_date.errors }}</div>
-          <div class="field"><span>Sex *</span>{{ form.sex }}{{ form.sex.errors }}</div>
-          <div class="field"><span>Civil status</span>{{ form.civil_status }}</div>
-          <div class="field"><span>Blood type</span>{{ form.blood_type }}</div>
-          <div class="field"><span>Living arrangement</span>{{ form.living_arrangement }}</div>
-          <div class="field"><span>Contact number</span>{{ form.contact_number }}</div>
+          <div class="field"><label for="{{ form.first_name.id_for_label }}">First name *</label>{{ form.first_name }}{{ form.first_name.errors }}</div>
+          <div class="field"><label for="{{ form.middle_name.id_for_label }}">Middle name</label>{{ form.middle_name }}</div>
+          <div class="field"><label for="{{ form.last_name.id_for_label }}">Last name *</label>{{ form.last_name }}{{ form.last_name.errors }}</div>
+          <div class="field"><label for="{{ form.suffix.id_for_label }}">Suffix</label>{{ form.suffix }}</div>
+          <div class="field"><label for="{{ form.birth_date.id_for_label }}">Date of birth *</label>{{ form.birth_date }}<small class="field-hint" id="ageHint"></small>{{ form.birth_date.errors }}</div>
+          <div class="field"><label for="{{ form.sex.id_for_label }}">Sex *</label>{{ form.sex }}{{ form.sex.errors }}</div>
+          <div class="field"><label for="{{ form.civil_status.id_for_label }}">Civil status</label>{{ form.civil_status }}</div>
+          <div class="field"><label for="{{ form.blood_type.id_for_label }}">Blood type</label>{{ form.blood_type }}</div>
+          <div class="field"><label for="{{ form.living_arrangement.id_for_label }}">Living arrangement</label>{{ form.living_arrangement }}</div>
+          <div class="field"><label for="{{ form.contact_number.id_for_label }}">Contact number</label>{{ form.contact_number }}{{ form.contact_number.errors }}</div>
         </div>
       </div>
 
       <!-- Step 2 -->
       <div class="wizard-step" data-step="1" data-title="Identification &amp; address" hidden>
         <div class="form-grid">
-          <div class="field"><span>OSCA ID</span>{{ form.osca_id }}{{ form.osca_id.errors }}</div>
-          <div class="field"><span>PhilHealth number</span>{{ form.philhealth_number }}{{ form.philhealth_number.errors }}</div>
-          <div class="field full"><span>House / street</span>{{ form.street_address }}</div>
-          <div class="field"><span>Barangay *</span>{{ form.barangay }}{{ form.barangay.errors }}</div>
-          <div class="field"><span>Municipality / city</span>{{ form.city_municipality }}</div>
-          <div class="field"><span>Province</span>{{ form.province }}</div>
+          <div class="field"><label for="{{ form.osca_id.id_for_label }}">OSCA ID</label>{{ form.osca_id }}{{ form.osca_id.errors }}</div>
+          <div class="field"><label for="{{ form.philhealth_number.id_for_label }}">PhilHealth number</label>{{ form.philhealth_number }}{{ form.philhealth_number.errors }}</div>
+          <div class="field full"><label for="{{ form.street_address.id_for_label }}">House / street</label>{{ form.street_address }}</div>
+          <div class="field"><label for="{{ form.barangay.id_for_label }}">Barangay *</label>{{ form.barangay }}{{ form.barangay.errors }}</div>
+          <div class="field"><label for="{{ form.city_municipality.id_for_label }}">Municipality / city</label>{{ form.city_municipality }}</div>
+          <div class="field"><label for="{{ form.province.id_for_label }}">Province</label>{{ form.province }}</div>
         </div>
       </div>
 
       <!-- Step 3 -->
       <div class="wizard-step" data-step="2" data-title="Emergency contact" hidden>
         <div class="form-grid">
-          <div class="field"><span>Contact person</span>{{ form.contact_person }}</div>
-          <div class="field"><span>Relationship</span>{{ form.contact_relationship }}</div>
-          <div class="field"><span>Phone number</span>{{ form.contact_phone }}</div>
+          <div class="field"><label for="{{ form.contact_person.id_for_label }}">Contact person</label>{{ form.contact_person }}</div>
+          <div class="field"><label for="{{ form.contact_relationship.id_for_label }}">Relationship</label>{{ form.contact_relationship }}</div>
+          <div class="field"><label for="{{ form.contact_phone.id_for_label }}">Phone number</label>{{ form.contact_phone }}{{ form.contact_phone.errors }}</div>
         </div>
         <p class="form-help">Additional contacts can be added after saving.</p>
       </div>
@@ -79,8 +81,8 @@
       <!-- Step 4 -->
       <div class="wizard-step" data-step="3" data-title="Health background" hidden>
         <div class="form-grid">
-          <div class="field"><span>Chronic conditions (comma separated)</span>{{ form.chronic_conditions }}</div>
-          <div class="field"><span>Allergies (comma separated)</span>{{ form.allergies }}</div>
+          <div class="field"><label for="{{ form.chronic_conditions.id_for_label }}">Chronic conditions (comma separated)</label>{{ form.chronic_conditions }}</div>
+          <div class="field"><label for="{{ form.allergies.id_for_label }}">Allergies (comma separated)</label>{{ form.allergies }}</div>
         </div>
         <p class="form-help">Health information is optional and does not provide a diagnosis.</p>
       </div>
@@ -174,6 +176,8 @@
     if (!valid(current)) return;
     if (current === last) {
       if (!form.consent.checked) { alert('Please confirm the consent statement.'); return; }
+      next.disabled = true;
+      next.textContent = 'Submitting...';
       form.submit();
     } else show(current + 1);
   });
