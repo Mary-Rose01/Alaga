@@ -1,0 +1,40 @@
+{% extends 'base.html' %}
+{% block title %}Pending Accounts | ALAGA{% endblock %}
+{% block page_title %}Pending Accounts{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <div class="eyebrow">Administration</div>
+    <h1>Account approvals</h1>
+    <p>Self-registered workers can only see basic information until approved.</p>
+  </div>
+</div>
+
+<section class="panel">
+  <div class="table-scroll">
+    <table>
+      <thead><tr><th>Username</th><th>Email</th><th>Contact</th><th>Registered</th><th>Action</th></tr></thead>
+      <tbody>
+        {% for u in pending %}
+        <tr>
+          <td><b>{{ u.username }}</b></td>
+          <td>{{ u.email|default:"—" }}</td>
+          <td>{{ u.contact_number|default:"—" }}</td>
+          <td>{{ u.date_joined|date:"M d, Y H:i" }}</td>
+          <td>
+            <form method="POST" action="{% url 'account_decision' u.pk %}" style="display:inline">
+              {% csrf_token %}
+              <button class="btn primary" name="decision" value="approve" type="submit">Approve</button>
+              <button class="btn secondary" name="decision" value="reject" type="submit">Reject</button>
+            </form>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="5"><div class="empty-state"><b>No accounts awaiting approval.</b></div></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

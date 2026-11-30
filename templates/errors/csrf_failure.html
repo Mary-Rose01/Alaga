@@ -1,0 +1,14 @@
+{% extends 'base.html' %}
+{% block title %}Session Refreshed | ALAGA{% endblock %}
+
+{% block content %}
+<div class="panel" style="max-width:480px;margin:4rem auto;padding:2rem;text-align:center">
+  <div class="eyebrow">Security check</div>
+  <h1 style="margin-top:.5rem">Your session was refreshed</h1>
+  <p style="margin:1rem 0 1.5rem">
+    This usually happens when you switch accounts, sign out in another tab, or use the browser Back button.
+    Go back and reload the page to continue.
+  </p>
+  <a href="{% url 'login' %}" class="btn primary">Back to Sign In</a>
+</div>
+{% endblock %}

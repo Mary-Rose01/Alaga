@@ -21,6 +21,14 @@ class CustomUser(AbstractUser):
     role = models.CharField(max_length=25, choices=ROLE_CHOICES, default='BHW')
     # ERD: contact_number varchar(15)
     contact_number = models.CharField(max_length=15, blank=True)
+    # Self-registered accounts stay unapproved (basic info only) until an MHO
+    # approves them. Accounts created by admins/createsuperuser default to approved.
+    is_approved = models.BooleanField(default=True)
+    approved_by = models.ForeignKey(
+        'self', on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='approved_accounts',
+    )
+    approved_at = models.DateTimeField(null=True, blank=True)
 
     def __str__(self):
         return f"{self.first_name} {self.last_name} - {self.get_role_display()}"
@@ -28,42 +36,28 @@ class CustomUser(AbstractUser):
 
 class AuditLog(models.Model):
     """
-    AUDITLOG entity in ERD.
-    Stores a snapshot of user data at the time of an audited action.
-    PK: audit_id (bigint), UK: username.
-    All other fields mirror CustomUser fields.
+    Append-only audit log for sensitive create/update/archive/delete/approval actions.
+    Never stores passwords. Supports unlimited entries per user.
     """
-    # ERD: PK audit_id bigint
-    # Django auto-generates 'id' as BigAutoField; we use Meta to name the table.
-    # UK: username varchar(150)
-    username = models.CharField(max_length=150, unique=True)
-    # varchar(254)
-    email = models.CharField(max_length=254, blank=True)
-    # varchar(150)
-    password = models.CharField(max_length=150, blank=True)
-    # varchar(150)
-    first_name = models.CharField(max_length=150, blank=True)
-    # varchar(150)
-    last_name = models.CharField(max_length=150, blank=True)
-    # varchar(15)
-    contact_number = models.CharField(max_length=15, blank=True)
-    # varchar(25)
-    role = models.CharField(max_length=25, blank=True)
-    # boolean
-    is_active = models.BooleanField(default=True)
-    # boolean
-    is_staff = models.BooleanField(default=False)
-    # boolean
-    is_superuser = models.BooleanField(default=False)
-    # timestamp
-    last_login = models.DateTimeField(null=True, blank=True)
-    # timestamp
-    date_joined = models.DateTimeField(null=True, blank=True)
+    actor = models.ForeignKey(
+        'accounts.CustomUser',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='audit_entries',
+    )
+    username = models.CharField(max_length=150, blank=True, db_index=True)
+    action = models.CharField(max_length=64, default='action', db_index=True)
+    target_model = models.CharField(max_length=64, blank=True)
+    target_id = models.CharField(max_length=64, blank=True)
+    changes = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, null=True)
 
     class Meta:
         db_table = 'accounts_auditlog'
         verbose_name = 'Audit Log'
         verbose_name_plural = 'Audit Logs'
+        ordering = ['-created_at', '-id']
 
     def __str__(self):
-        return f"AuditLog [{self.pk}] – {self.username}"
+        return f"AuditLog [{self.pk}] {self.action} by {self.username or 'system'}"
