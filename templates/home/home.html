@@ -5,6 +5,24 @@
 {% block page_title %}Dashboard{% endblock %}
 
 {% block content %}
+{% if pending_approval %}
+<div class="page-wrap">
+  <div class="welcome-row">
+    <div>
+      <div class="eyebrow">Account pending approval</div>
+      <h1>Welcome, {{ user.first_name|default:user.username }}</h1>
+      <p>Your account was created successfully. The Municipal Health Office needs to approve it before you can view senior citizen records, visits, and reports.</p>
+    </div>
+  </div>
+  <section class="panel">
+    <h2>What you can do now</h2>
+    <ul>
+      <li>Review your <a href="{% url 'profile' %}">profile</a> and <a href="{% url 'settings' %}">settings</a>.</li>
+      <li>Contact your MHO administrator to speed up approval.</li>
+    </ul>
+  </section>
+</div>
+{% else %}
 <div class="page-wrap">
 
   <!-- Welcome Row -->
@@ -19,7 +37,7 @@
       {% if user.role == 'MHO' %}
         <a href="{% url 'bhw_workload' %}" class="btn primary">Manage Assignments</a>
       {% else %}
-        <a href="{% url 'health_alerts' %}" class="btn primary">Record Visit</a>
+        <a href="{% url 'senior_list' %}" class="btn primary">Record Visit</a>
       {% endif %}
     </div>
   </div>
@@ -150,7 +168,7 @@
                 <td>{{ visit.visited_at|date:"M d, Y" }}</td>
                 <td>{{ visit.worker.username }}</td>
                 <td>
-                  <span class="badge {% if visit.alert_level == 'critical' %}critical{% elif visit.alert_level == 'warning' %}warning{% else %}normal{% endif %}">
+                  <span class="badge {% if visit.alert_level|lower == 'critical' %}critical{% elif visit.alert_level|lower == 'warning' %}warning{% else %}normal{% endif %}">
                     {{ visit.alert_level|capfirst|default:"Normal" }}
                   </span>
                 </td>
@@ -221,4 +239,5 @@
   {% endif %}
 
 </div>
+{% endif %}
 {% endblock %}

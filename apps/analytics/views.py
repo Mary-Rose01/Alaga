@@ -1,31 +1,31 @@
 from datetime import date, timedelta
-from django.contrib.auth.decorators import login_required
+
 from django.db.models import Count
 from django.db.models.functions import TruncMonth
 from django.shortcuts import render
-from apps.accounts.models import CustomUser
-from apps.seniors.models import SeniorAssignment, SeniorCitizen, SeniorCondition
+
+from apps.accounts.pagination import paginate_queryset
+from apps.accounts.permissions import approved_required
+from apps.seniors.models import SeniorCitizen, SeniorCondition
 from apps.visits.models import HealthVisit
+from apps.visits.scoping import scope_visits
 
 
-@login_required
+def _age_on(birth_date, ref):
+    return ref.year - birth_date.year - ((ref.month, ref.day) < (birth_date.month, birth_date.day))
+
+
+@approved_required
 def reports_view(request):
-    """Read-only reports computed from the current ALAGA database."""
-    seniors = SeniorCitizen.objects.all()
-    visits = HealthVisit.objects.select_related('senior', 'worker')
-
-    # BHW report scope is limited to seniors currently assigned to that worker.
-    if getattr(request.user, 'role', '') == 'BHW':
-        assigned_ids = SeniorAssignment.objects.filter(
-            worker=request.user, unassigned_at__isnull=True
-        ).values_list('senior_id', flat=True)
-        seniors = seniors.filter(pk__in=assigned_ids)
-        visits = visits.filter(senior_id__in=assigned_ids)
+    """Read-only reports computed from the current ALAGA database (role-scoped)."""
+    all_visible = SeniorCitizen.objects.visible_to(request.user)
+    seniors = all_visible.active()
+    visits = scope_visits(HealthVisit.objects.select_related('senior', 'worker'), request.user)
 
     today = date.today()
     age_counts = {'60–69': 0, '70–79': 0, '80–89': 0, '90+': 0}
     for birth_date in seniors.values_list('birth_date', flat=True):
-        age = today.year - birth_date.year - ((today.month, today.day) < (birth_date.month, birth_date.day))
+        age = _age_on(birth_date, today)
         if age >= 90:
             age_counts['90+'] += 1
         elif age >= 80:
@@ -36,7 +36,7 @@ def reports_view(request):
             age_counts['60–69'] += 1
 
     barangay_data = list(
-        seniors.values('barangay').annotate(total=Count('id')).order_by('-total')[:8]
+        seniors.values('barangay').annotate(total=Count('id', distinct=True)).order_by('-total')[:8]
     )
     for row in barangay_data:
         row['barangay'] = row['barangay'] or 'Not specified'
@@ -53,17 +53,22 @@ def reports_view(request):
         .values('month').annotate(total=Count('id')).order_by('month')
     )
 
-    total_seniors = seniors.count()
-    total_visits = visits.count()
+    recent_visits_page, pagination_query = paginate_queryset(
+        request, visits.order_by('-visited_at'), per_page=15
+    )
+
     context = {
-        'total_seniors': total_seniors,
-        'total_visits': total_visits,
+        'total_seniors': seniors.count(),
+        'inactive_seniors': all_visible.count() - seniors.count(),
+        'total_visits': visits.count(),
         'male_count': seniors.filter(sex='M').count(),
         'female_count': seniors.filter(sex='F').count(),
         'age_counts': age_counts,
         'barangay_data': barangay_data,
         'condition_data': condition_data,
         'monthly_visits': monthly_visits,
-        'recent_visits': visits.order_by('-visited_at')[:10],
+        'recent_visits': recent_visits_page,
+        'page_obj': recent_visits_page,
+        'pagination_query': pagination_query,
     }
     return render(request, 'analytics/reports.html', context)
