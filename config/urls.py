@@ -27,4 +27,5 @@ urlpatterns = [
     path('', include('apps.visits.urls')),
     path('', include('apps.seniors.urls')),
     path('', include('apps.analytics.urls')),
+    path('', include('apps.accounts.urls')),
 ]
