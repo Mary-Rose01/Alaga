@@ -41,7 +41,7 @@
       </div>
 
       <h1>Create your account</h1>
-      <p class="login-sub">Fill in your details to register as a BHW or MHO.</p>
+      <p class="login-sub">Register as a Barangay Health Worker. An MHO admin must approve your account for full access.</p>
 
       {% if form.non_field_errors %}
         <div class="alert alert-error">
@@ -92,21 +92,8 @@
             {% endif %}
           </div>
 
-          <!-- Role -->
-          <div class="field">
-            <label for="id_role">Assigned Role <span class="required">*</span></label>
-            <select name="role" id="id_role" class="{% if form.role.errors %}is-invalid{% endif %}" required>
-              <option value="" disabled {% if not form.role.value %}selected{% endif %}>Select your role</option>
-              <option value="BHW" {% if form.role.value == 'BHW' %}selected{% endif %}>Barangay Health Worker (BHW)</option>
-              <option value="MHO" {% if form.role.value == 'MHO' %}selected{% endif %}>Municipal Health Officer (MHO)</option>
-            </select>
-            {% if form.role.errors %}
-              <span class="field-hint" style="color: var(--danger, #dc2626);">{{ form.role.errors.0 }}</span>
-            {% endif %}
-          </div>
-
           <!-- Contact Number -->
-          <div class="field">
+          <div class="field full">
             <label for="id_contact_number">Mobile Contact</label>
             <input
               type="tel"
@@ -122,7 +109,7 @@
           </div>
 
           <!-- Password -->
-          <div class="field">
+          <div class="field full">
             <label for="id_password">Password <span class="required">*</span></label>
             <div class="password-wrap">
               <input
@@ -133,16 +120,42 @@
                 placeholder="At least 8 characters"
                 required
                 autocomplete="new-password"
+                aria-describedby="passwordRequirements"
               >
-              <button type="button" class="password-toggle" data-target="id_password" aria-label="Toggle password visibility">👁</button>
+              <button type="button" class="password-toggle" data-target="id_password" aria-label="Show password" aria-pressed="false">
+                <svg class="icon-eye" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                <svg class="icon-eye-off" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/></svg>
+              </button>
             </div>
+            <ul class="pwd-req-list" id="passwordRequirements" aria-live="polite">
+              <li class="pwd-req" data-rule="length">
+                <svg class="req-icon req-neutral" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/></svg>
+                <svg class="req-icon req-met" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true" hidden><circle cx="12" cy="12" r="9"/><path d="m9 12 2 2 4-4"/></svg>
+                <span>At least 8 characters</span>
+              </li>
+              <li class="pwd-req" data-rule="notNumeric">
+                <svg class="req-icon req-neutral" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/></svg>
+                <svg class="req-icon req-met" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true" hidden><circle cx="12" cy="12" r="9"/><path d="m9 12 2 2 4-4"/></svg>
+                <span>Not entirely numeric</span>
+              </li>
+              <li class="pwd-req" data-rule="notSimilar">
+                <svg class="req-icon req-neutral" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/></svg>
+                <svg class="req-icon req-met" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true" hidden><circle cx="12" cy="12" r="9"/><path d="m9 12 2 2 4-4"/></svg>
+                <span>Not similar to your username or email</span>
+              </li>
+              <li class="pwd-req" data-rule="notCommon">
+                <svg class="req-icon req-neutral" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/></svg>
+                <svg class="req-icon req-met" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true" hidden><circle cx="12" cy="12" r="9"/><path d="m9 12 2 2 4-4"/></svg>
+                <span>Not a commonly used password</span>
+              </li>
+            </ul>
             {% if form.password.errors %}
               <span class="field-hint" style="color: var(--danger, #dc2626);">{{ form.password.errors.0 }}</span>
             {% endif %}
           </div>
 
           <!-- Confirm Password -->
-          <div class="field">
+          <div class="field full">
             <label for="id_confirm_password">Confirm Password <span class="required">*</span></label>
             <div class="password-wrap">
               <input
@@ -154,9 +167,12 @@
                 required
                 autocomplete="new-password"
               >
-              <button type="button" class="password-toggle" data-target="id_confirm_password" aria-label="Toggle password visibility">👁</button>
+              <button type="button" class="password-toggle" data-target="id_confirm_password" aria-label="Show password" aria-pressed="false">
+                <svg class="icon-eye" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                <svg class="icon-eye-off" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/></svg>
+              </button>
             </div>
-            <span class="validation-hint" id="passwordMatchHint"></span>
+            <span class="validation-hint" id="passwordMatchHint" aria-live="polite"></span>
             {% if form.confirm_password.errors %}
               <span class="field-hint" style="color: var(--danger, #dc2626);">{{ form.confirm_password.errors.0 }}</span>
             {% endif %}
