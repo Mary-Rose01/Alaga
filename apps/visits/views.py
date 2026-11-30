@@ -1,24 +1,34 @@
 from datetime import date, timedelta
-from django.contrib.auth.decorators import login_required
+
+from django.contrib import messages
+from django.core.exceptions import PermissionDenied
+from django.core.paginator import Paginator
 from django.db.models import OuterRef, Q, Subquery
+from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
-from django.shortcuts import render
-from apps.seniors.models import SeniorAssignment, SeniorCitizen
-from .models import HealthVisit
+from django.views.decorators.http import require_POST
+
+from apps.accounts.audit import log_action
+from apps.accounts.pagination import paginate_queryset
+from apps.accounts.permissions import approved_required, is_mho, mho_required, senior_mho_required
+from apps.seniors.models import SeniorCitizen
+
+from .alerts import evaluate_visit_alerts
+from .forms import HealthVisitForm
+from .models import HealthVisit, RETENTION_YEARS
+from .scoping import scope_visits
+
+MAX_OVERDUE_DAYS = 3650
 
 
-def _scope_visits(visits, user):
+def _scope_visits(visits, user, include_archived=False):
     """Apply reusable SeniorCitizen visibility rules to a HealthVisit queryset."""
-    role = getattr(user, 'role', '')
-    user_lgu = (getattr(user, 'lgu', None) or getattr(user, 'city_municipality', None) or '').strip()
-    if role == 'MHO' and not user_lgu:
-        return visits
-    return visits.filter(senior__in=SeniorCitizen.objects.visible_to(user))
+    return scope_visits(visits, user, include_archived=include_archived)
 
 
-@login_required
+@approved_required
 def health_alerts_view(request):
-    """Display existing visit alerts and follow-up dates; does not create data."""
+    """Display active visit alerts and follow-up dates."""
     visits = _scope_visits(
         HealthVisit.objects.select_related('senior', 'worker').filter(
             Q(alert_level__isnull=False) & ~Q(alert_level__exact='')
@@ -39,12 +49,16 @@ def health_alerts_view(request):
         )
 
     today = date.today()
-    alerts = list(visits.order_by('-visited_at'))
+    ordered = visits.order_by('-visited_at')
+    page_obj, pagination_query = paginate_queryset(request, ordered, per_page=15)
+    alerts = list(page_obj)
     for item in alerts:
         item.follow_up_overdue = bool(item.follow_up_date and item.follow_up_date < today)
 
     context = {
         'alerts': alerts,
+        'page_obj': page_obj,
+        'pagination_query': pagination_query,
         'selected_level': level,
         'search_query': search,
         'critical_count': visits.filter(alert_level__iexact='Critical').count(),
@@ -54,14 +68,9 @@ def health_alerts_view(request):
     return render(request, 'visits/health_alerts.html', context)
 
 
-@login_required
+@approved_required
 def visit_log_view(request):
-    """
-    JOIN feature.
-    select_related() makes Django emit a single SELECT that JOINs
-    visits_healthvisit -> seniors_seniorcitizen (INNER JOIN, senior_id) and
-    visits_healthvisit -> accounts_customuser (LEFT OUTER JOIN, worker_id).
-    """
+    """Paginated visit log scoped to the current user's access rules (15 rows/page)."""
     visits = _scope_visits(
         HealthVisit.objects.select_related('senior', 'worker'),
         request.user,
@@ -76,48 +85,159 @@ def visit_log_view(request):
             | Q(worker__username__icontains=search)
         )
     visits = visits.order_by('-visited_at')
+    page_obj, pagination_query = paginate_queryset(request, visits, per_page=15)
     return render(request, 'visits/visit_log.html', {
-        'visits': visits[:200],
-        'total_visits': visits.count(),
+        'visits': page_obj,
+        'page_obj': page_obj,
+        'pagination_query': pagination_query,
+        'total_visits': page_obj.paginator.count,
         'search_query': search,
-        'join_sql': str(visits.query),
     })
 
 
-@login_required
+@approved_required
 def overdue_visits_view(request):
-    """
-    SUBQUERY feature: seniors with no health visit in the last N days.
-    Inner query : visits since the cutoff -> senior_id values.
-    Outer query : seniors whose id is NOT IN the inner result.
-    A correlated Subquery (OuterRef) also annotates each senior's last visit.
-    """
+    """Active seniors with no active health visit in the last N days (15 rows/page)."""
     try:
-        days = max(1, int(request.GET.get('days', 30)))
-    except ValueError:
+        days = min(max(1, int(request.GET.get('days', 30))), MAX_OVERDUE_DAYS)
+    except (ValueError, TypeError, OverflowError):
         days = 30
     cutoff = timezone.now() - timedelta(days=days)
 
-    recent_visits = HealthVisit.objects.filter(visited_at__gte=cutoff).values('senior_id')  # inner
+    recent_visits = HealthVisit.objects.active().filter(visited_at__gte=cutoff).values('senior_id')
     last_visit = (
-        HealthVisit.objects.filter(senior=OuterRef('pk'))
+        HealthVisit.objects.active()
+        .filter(senior=OuterRef('pk'))
         .order_by('-visited_at').values('visited_at')[:1]
     )
     seniors = (
         SeniorCitizen.objects
         .visible_to(request.user)
-        .filter(archived_at__isnull=True, date_of_death__isnull=True)
-        .exclude(id__in=Subquery(recent_visits))  # outer
+        .active()
+        .exclude(id__in=Subquery(recent_visits))
         .annotate(last_visit=Subquery(last_visit))
         .order_by('last_visit', 'last_name')
     )
 
+    page_obj, pagination_query = paginate_queryset(request, seniors, per_page=15)
     now = timezone.now()
-    rows = list(seniors)
+    rows = list(page_obj)
     for s in rows:
         s.days_since = (now - s.last_visit).days if s.last_visit else None
     return render(request, 'visits/overdue_visits.html', {
         'seniors': rows,
+        'page_obj': page_obj,
+        'pagination_query': pagination_query,
+        'total_overdue': page_obj.paginator.count,
         'days': days,
-        'subquery_sql': str(seniors.query),
     })
+
+
+@approved_required
+def visit_create_view(request, senior_pk):
+    """Record a new health visit for an active senior visible to the user."""
+    senior = get_object_or_404(SeniorCitizen.objects.visible_to(request.user), pk=senior_pk)
+    if senior.is_read_only:
+        messages.error(request, 'Cannot record a health visit for an archived or deceased senior.')
+        return redirect('senior_detail', pk=senior.pk)
+
+    if request.method == 'POST':
+        form = HealthVisitForm(request.POST)
+        if form.is_valid():
+            visit = form.save(commit=False)
+            visit.senior = senior
+            visit.worker = request.user
+            level, reasons = evaluate_visit_alerts(visit)
+            visit.alert_level = level
+            visit.alert_reasons = reasons
+            visit.save()
+            log_action(request.user, 'visit.create', visit, {'senior_id': senior.pk, 'alert_level': level})
+            messages.success(request, f'Health visit recorded for {senior.full_name}.')
+            return redirect('senior_detail', pk=senior.pk)
+        messages.error(request, 'Please correct the highlighted fields.')
+    else:
+        form = HealthVisitForm(initial={'visited_at': timezone.localtime().strftime('%Y-%m-%dT%H:%M')})
+
+    return render(request, 'visits/visit_form.html', {
+        'form': form,
+        'senior': senior,
+        'is_edit': False,
+    })
+
+
+@approved_required
+def visit_edit_view(request, pk):
+    """Edit an active health visit (creator or MHO only) with optimistic concurrency check."""
+    visit = get_object_or_404(
+        _scope_visits(HealthVisit.objects.select_related('senior', 'worker'), request.user),
+        pk=pk,
+    )
+    if not (is_mho(request.user) or visit.worker_id == request.user.pk):
+        raise PermissionDenied
+    if visit.senior.is_read_only:
+        messages.error(request, 'Cannot edit visits for an archived or deceased senior.')
+        return redirect('senior_detail', pk=visit.senior_id)
+
+    if request.method == 'POST':
+        form = HealthVisitForm(request.POST, instance=visit)
+        if form.is_valid():
+            updated = form.save(commit=False)
+            level, reasons = evaluate_visit_alerts(updated)
+            updated.alert_level = level
+            updated.alert_reasons = reasons
+            updated.save()
+            log_action(request.user, 'visit.update', updated, {'senior_id': visit.senior_id})
+            messages.success(request, 'Health visit updated.')
+            return redirect('senior_detail', pk=visit.senior_id)
+        messages.error(request, 'Please correct the errors below.')
+    else:
+        form = HealthVisitForm(instance=visit)
+
+    return render(request, 'visits/visit_form.html', {
+        'form': form,
+        'senior': visit.senior,
+        'visit': visit,
+        'is_edit': True,
+    })
+
+
+@mho_required
+@require_POST
+def visit_archive_view(request, pk):
+    """Soft-archive a health visit (MHO only). Records are retained for 10 years."""
+    visit = get_object_or_404(
+        _scope_visits(HealthVisit.objects.select_related('senior'), request.user),
+        pk=pk,
+    )
+    visit.archived_at = timezone.now()
+    visit.save(update_fields=['archived_at', 'updated_at'])
+    log_action(request.user, 'visit.archive', visit, {'senior_id': visit.senior_id})
+    messages.success(request, f'Health visit #{visit.pk} was archived.')
+    return redirect('senior_detail', pk=visit.senior_id)
+
+
+@senior_mho_required
+@require_POST
+def visit_permanent_delete_view(request, pk):
+    """
+    Permanently delete an archived health visit.
+    Allowed ONLY for superuser MHO admins AND only after >= 10 years of archival.
+    """
+    visit = get_object_or_404(HealthVisit.objects.select_related('senior'), pk=pk)
+    if not visit.eligible_for_permanent_delete:
+        messages.error(
+            request,
+            f'Health visits must be archived for at least {RETENTION_YEARS} years before permanent deletion.',
+        )
+        return redirect('senior_detail', pk=visit.senior_id)
+
+    senior_id = visit.senior_id
+    log_action(
+        request.user,
+        'visit.permanent_delete',
+        visit,
+        {'senior_id': senior_id, 'archived_at': visit.archived_at.isoformat()},
+    )
+    visit.delete()
+    messages.success(request, 'Archived health visit permanently deleted after retention period.')
+    return redirect('senior_detail', pk=senior_id)

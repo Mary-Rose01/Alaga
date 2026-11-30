@@ -7,7 +7,7 @@
   <div>
     <div class="eyebrow">SQL SUBQUERY</div>
     <h1>Seniors Needing a Visit</h1>
-    <p>Active seniors with no health visit in the last {{ days }} days ({{ seniors|length }} found).</p>
+    <p>Active seniors with no health visit in the last {{ days }} days ({{ total_overdue|default:seniors|length }} found).</p>
   </div>
   <a href="{% url 'home' %}" class="btn secondary">Back to Dashboard</a>
 </div>
@@ -39,10 +39,6 @@
       </tbody>
     </table>
   </div>
-</section>
-
-<section class="panel" style="margin-top:1rem;padding:1rem">
-  <strong>Generated SQL (SUBQUERY)</strong>
-  <pre style="white-space:pre-wrap;font-size:.8rem;margin:.5rem 0 0">{{ subquery_sql }}</pre>
+  {% include 'includes/pagination.html' with page_obj=page_obj item_label='seniors' pagination_query=pagination_query %}
 </section>
 {% endblock %}

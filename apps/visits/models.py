@@ -1,9 +1,23 @@
+from datetime import timedelta
+from decimal import Decimal
+
 # pyrefly: ignore [missing-import]
 from django.conf import settings
 # pyrefly: ignore [missing-import]
+from django.core.validators import MaxValueValidator, MinValueValidator
+# pyrefly: ignore [missing-import]
 from django.db import models
+from django.db.models import F, Q
+from django.utils import timezone
 # pyrefly: ignore [missing-import]
 from apps.seniors.models import SeniorCitizen
+
+RETENTION_YEARS = 10
+
+
+class HealthVisitQuerySet(models.QuerySet):
+    def active(self):
+        return self.filter(archived_at__isnull=True)
 
 
 class HealthVisit(models.Model):
@@ -52,60 +66,113 @@ class HealthVisit(models.Model):
     visit_location = models.CharField(max_length=10, choices=VISIT_LOCATION_CHOICES, blank=True)
 
     # ── Vital Signs ─────────────────────────────────────────────────────────
-    # int
-    systolic_bp = models.IntegerField(null=True, blank=True)
-    # int
-    diastolic_bp = models.IntegerField(null=True, blank=True)
-    # decimal
-    weight_kg = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
-    # decimal
-    height_cm = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
-    # int
-    pulse_rate = models.IntegerField(null=True, blank=True)
-    # int
-    respiratory_rate = models.IntegerField(null=True, blank=True)
-    # decimal
-    temperature_c = models.DecimalField(max_digits=4, decimal_places=1, null=True, blank=True)
-    # int
-    oxygen_saturation = models.IntegerField(null=True, blank=True)
-    # int
-    blood_glucose_mgdl = models.IntegerField(null=True, blank=True)
-    # int (e.g. 1=fasting, 2=random)
-    glucose_type = models.IntegerField(null=True, blank=True)
+    systolic_bp = models.IntegerField(
+        null=True, blank=True, validators=[MinValueValidator(50), MaxValueValidator(300)]
+    )
+    diastolic_bp = models.IntegerField(
+        null=True, blank=True, validators=[MinValueValidator(30), MaxValueValidator(200)]
+    )
+    weight_kg = models.DecimalField(
+        max_digits=5, decimal_places=2, null=True, blank=True,
+        validators=[MinValueValidator(Decimal('10.00')), MaxValueValidator(Decimal('300.00'))],
+    )
+    height_cm = models.DecimalField(
+        max_digits=5, decimal_places=2, null=True, blank=True,
+        validators=[MinValueValidator(Decimal('50.00')), MaxValueValidator(Decimal('250.00'))],
+    )
+    pulse_rate = models.IntegerField(
+        null=True, blank=True, validators=[MinValueValidator(20), MaxValueValidator(250)]
+    )
+    respiratory_rate = models.IntegerField(
+        null=True, blank=True, validators=[MinValueValidator(5), MaxValueValidator(60)]
+    )
+    temperature_c = models.DecimalField(
+        max_digits=4, decimal_places=1, null=True, blank=True,
+        validators=[MinValueValidator(Decimal('30.0')), MaxValueValidator(Decimal('45.0'))],
+    )
+    oxygen_saturation = models.IntegerField(
+        null=True, blank=True, validators=[MinValueValidator(50), MaxValueValidator(100)]
+    )
+    blood_glucose_mgdl = models.IntegerField(
+        null=True, blank=True, validators=[MinValueValidator(20), MaxValueValidator(800)]
+    )
+    glucose_type = models.IntegerField(
+        null=True, blank=True, validators=[MinValueValidator(1), MaxValueValidator(2)]
+    )
 
     # ── Assessment ──────────────────────────────────────────────────────────
-    # int (0–10 pain scale)
-    pain_score = models.IntegerField(null=True, blank=True)
-    # varchar(10)
+    pain_score = models.IntegerField(
+        null=True, blank=True, validators=[MinValueValidator(0), MaxValueValidator(10)]
+    )
     mobility = models.CharField(max_length=10, choices=MOBILITY_CHOICES, blank=True)
-    # int (boolean-like flag: 0 or 1)
-    fell_recently = models.IntegerField(null=True, blank=True)
-    # text
+    fell_recently = models.IntegerField(
+        null=True, blank=True, validators=[MinValueValidator(0), MaxValueValidator(1)]
+    )
     symptoms = models.TextField(blank=True)
-    # text
     notes = models.TextField(blank=True)
 
     # ── Follow-up / Referral ─────────────────────────────────────────────────
-    # varchar(50)
     referred_to = models.CharField(max_length=50, blank=True)
-    # date
     follow_up_date = models.DateField(null=True, blank=True)
-    # varchar(50)
     alert_level = models.CharField(max_length=50, blank=True)
-    # text
     alert_reasons = models.TextField(blank=True)
 
+    # ── Soft-archive / Retention ─────────────────────────────────────────────
+    archived_at = models.DateTimeField(null=True, blank=True)
+
     # ── Timestamps ───────────────────────────────────────────────────────────
-    # timestamp
     created_at = models.DateTimeField(auto_now_add=True)
-    # timestamp
     updated_at = models.DateTimeField(auto_now=True)
+
+    objects = HealthVisitQuerySet.as_manager()
 
     class Meta:
         db_table = 'visits_healthvisit'
         verbose_name = 'Health Visit'
         verbose_name_plural = 'Health Visits'
         ordering = ['-visited_at']
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(systolic_bp__isnull=True) | Q(systolic_bp__gte=50, systolic_bp__lte=300),
+                name='visit_systolic_bp_range',
+            ),
+            models.CheckConstraint(
+                condition=Q(diastolic_bp__isnull=True) | Q(diastolic_bp__gte=30, diastolic_bp__lte=200),
+                name='visit_diastolic_bp_range',
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(systolic_bp__isnull=True)
+                    | Q(diastolic_bp__isnull=True)
+                    | Q(systolic_bp__gt=F('diastolic_bp'))
+                ),
+                name='visit_systolic_gt_diastolic',
+            ),
+            models.CheckConstraint(
+                condition=Q(oxygen_saturation__isnull=True) | Q(oxygen_saturation__gte=50, oxygen_saturation__lte=100),
+                name='visit_spo2_range',
+            ),
+            models.CheckConstraint(
+                condition=Q(pain_score__isnull=True) | Q(pain_score__gte=0, pain_score__lte=10),
+                name='visit_pain_score_range',
+            ),
+            models.CheckConstraint(
+                condition=Q(pulse_rate__isnull=True) | Q(pulse_rate__gte=20, pulse_rate__lte=250),
+                name='visit_pulse_rate_range',
+            ),
+        ]
+
+    @property
+    def is_archived(self):
+        return self.archived_at is not None
+
+    @property
+    def eligible_for_permanent_delete(self):
+        """Health records may only be permanently deleted >= 10 years after archival."""
+        if not self.archived_at:
+            return False
+        cutoff = timezone.now() - timedelta(days=365 * RETENTION_YEARS)
+        return self.archived_at <= cutoff
 
     @property
     def bmi(self):

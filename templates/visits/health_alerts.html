@@ -110,5 +110,6 @@
       </tbody>
     </table>
   </div>
+  {% include 'includes/pagination.html' with page_obj=page_obj item_label='alerts' pagination_query=pagination_query %}
 </section>
 {% endblock %}

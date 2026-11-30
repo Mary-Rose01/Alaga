@@ -45,10 +45,6 @@
       </tbody>
     </table>
   </div>
-</section>
-
-<section class="panel" style="margin-top:1rem;padding:1rem">
-  <strong>Generated SQL (JOIN)</strong>
-  <pre style="white-space:pre-wrap;font-size:.8rem;margin:.5rem 0 0">{{ join_sql }}</pre>
+  {% include 'includes/pagination.html' with page_obj=page_obj item_label='visits' pagination_query=pagination_query %}
 </section>
 {% endblock %}
