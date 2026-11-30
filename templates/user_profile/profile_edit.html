@@ -1,0 +1,71 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Edit Profile | ALAGA{% endblock %}
+{% block page_title %}Edit Profile{% endblock %}
+
+{% block content %}
+<div class="profile-page-container">
+  <div class="page-header">
+    <div>
+      <div class="eyebrow">Account</div>
+      <h1>Edit profile</h1>
+      <p>Update your personal contact details. Username and assigned role are managed by your administrator.</p>
+    </div>
+  </div>
+
+  <section class="panel profile-card">
+    <form method="POST" action="{% url 'profile_edit' %}" novalidate>
+      {% csrf_token %}
+
+      <div class="profile-section">
+        <h2 class="profile-section-title">Personal information</h2>
+        <div class="form-grid">
+          <div class="field">
+            <label for="{{ form.first_name.id_for_label }}">First name</label>
+            {{ form.first_name }}
+            {% if form.first_name.errors %}<span class="field-error">{{ form.first_name.errors.0 }}</span>{% endif %}
+          </div>
+          <div class="field">
+            <label for="{{ form.last_name.id_for_label }}">Last name</label>
+            {{ form.last_name }}
+            {% if form.last_name.errors %}<span class="field-error">{{ form.last_name.errors.0 }}</span>{% endif %}
+          </div>
+          <div class="field">
+            <label for="{{ form.email.id_for_label }}">Email address</label>
+            {{ form.email }}
+            {% if form.email.errors %}<span class="field-error">{{ form.email.errors.0 }}</span>{% endif %}
+          </div>
+          <div class="field">
+            <label for="{{ form.contact_number.id_for_label }}">Contact number</label>
+            {{ form.contact_number }}
+            {% if form.contact_number.errors %}<span class="field-error">{{ form.contact_number.errors.0 }}</span>{%
+            endif %}
+          </div>
+        </div>
+      </div>
+
+      <div class="profile-section">
+        <h2 class="profile-section-title">Account information</h2>
+        <div class="profile-fields-grid">
+          <div class="profile-field">
+            <span class="profile-field-label">Username</span>
+            <span class="profile-field-value">{{ user.username }}</span>
+          </div>
+          <div class="profile-field">
+            <span class="profile-field-label">Assigned role</span>
+            <span class="profile-field-value">{{ user.get_role_display|default:"Healthcare Staff" }}</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="form-footer" style="margin-top:1.5rem">
+        <a href="{% url 'profile' %}" class="btn secondary">Cancel</a>
+        <button type="submit" class="btn primary submit-btn">
+          <span class="btn-text">Save changes</span>
+        </button>
+      </div>
+    </form>
+  </section>
+</div>
+{% endblock %}

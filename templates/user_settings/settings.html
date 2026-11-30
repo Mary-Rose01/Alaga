@@ -15,32 +15,38 @@
 </div>
 
 <div class="settings-stack">
-  <section class="panel">
-    <h2>Notification preferences</h2>
-    <p class="form-help">Choose which updates appear in your ALAGA notifications.</p>
-    <label class="setting-row">
-      <span><b>Critical senior alerts</b><small>Receive immediate alerts for high-risk health metrics.</small></span>
-      <input type="checkbox" checked>
-    </label>
-    <label class="setting-row">
-      <span><b>Daily visit summaries</b><small>Get a morning digest of scheduled community visits.</small></span>
-      <input type="checkbox" checked>
-    </label>
-  </section>
+  <form method="POST" action="{% url 'settings' %}">
+    {% csrf_token %}
+    <section class="panel">
+      <h2>Notification preferences</h2>
+      <p class="form-help">Choose which updates appear in your ALAGA notifications.</p>
+      <label class="setting-row">
+        <span><b>Critical senior alerts</b><small>Receive immediate alerts for high-risk health metrics.</small></span>
+        <input type="checkbox" name="critical_alerts" {% if prefs.critical_alerts %}checked{% endif %}>
+      </label>
+      <label class="setting-row">
+        <span><b>Daily visit summaries</b><small>Get a morning digest of scheduled community visits.</small></span>
+        <input type="checkbox" name="daily_summaries" {% if prefs.daily_summaries %}checked{% endif %}>
+      </label>
+    </section>
 
-  <section class="panel">
-    <h2>System preferences</h2>
-    <label class="setting-row">
-      <span><b>High contrast mode</b><small>Enhance legibility during field visits under bright sunlight.</small></span>
-      <input type="checkbox">
-    </label>
-  </section>
+    <section class="panel" style="margin-top:1rem">
+      <h2>System preferences</h2>
+      <label class="setting-row">
+        <span><b>High contrast mode</b><small>Enhance legibility during field visits under bright sunlight.</small></span>
+        <input type="checkbox" name="high_contrast" {% if prefs.high_contrast %}checked{% endif %}>
+      </label>
+      <div style="margin-top:1rem">
+        <button type="submit" class="btn primary submit-btn"><span class="btn-text">Save preferences</span></button>
+      </div>
+    </section>
+  </form>
 
   <section class="panel">
     <h2>Security</h2>
     <div class="setting-row">
       <span><b>Session management</b><small>Log out of all active sessions across registered field devices.</small></span>
-      <form method="POST" action="{% url 'logout' %}">
+      <form method="POST" action="{% url 'sign_out_everywhere' %}">
         {% csrf_token %}
         <button type="submit" class="btn secondary">Sign out everywhere</button>
       </form>

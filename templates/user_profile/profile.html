@@ -5,26 +5,70 @@
 {% block page_title %}My Profile{% endblock %}
 
 {% block content %}
-<div class="page-header">
-  <div>
-    <div class="eyebrow">Account</div>
-    <h1>My profile</h1>
-    <p>View your account information and community assignment.</p>
+<div class="profile-page-container">
+  <div class="page-header">
+    <div>
+      <div class="eyebrow">Account</div>
+      <h1>My profile</h1>
+      <p>View your account information and community assignment.</p>
+    </div>
+    <a href="{% url 'profile_edit' %}" class="btn primary">Edit profile</a>
   </div>
-  <a href="{% url 'settings' %}" class="btn secondary">Edit Settings</a>
-</div>
 
-<div class="panel profile-settings">
-  <div class="profile-avatar-large">{{ user.username|slice:":2"|upper }}</div>
-  <h2>{{ user.get_full_name|default:user.username }}</h2>
-  <span class="badge active">{{ user.get_role_display|default:"Healthcare Staff" }}</span>
-  <div class="profile-info-grid">
-    <div class="info-row"><span>Username</span><b>{{ user.username }}</b></div>
-    <div class="info-row"><span>Email address</span><b>{{ user.email|default:"Not provided" }}</b></div>
-    <div class="info-row"><span>Assigned role</span><b>{{ user.get_role_display|default:"Staff" }}</b></div>
-    <div class="info-row"><span>Contact number</span><b>{{ user.contact_number|default:"Not provided" }}</b></div>
-    <div class="info-row"><span>Account status</span><b>Active</b></div>
-    <div class="info-row"><span>Member since</span><b>{{ user.date_joined|date:"F d, Y"|default:"Active" }}</b></div>
-  </div>
+  <section class="panel profile-card" aria-label="Profile information">
+    <!-- Compact horizontal profile header -->
+    <div class="profile-card-header">
+      <div class="profile-header-identity">
+        <div class="profile-avatar-circle" aria-hidden="true">{{ user.username|slice:":2"|upper }}</div>
+        <div class="profile-header-text">
+          <div class="profile-name-row">
+            <h2>{{ user.get_full_name|default:user.username }}</h2>
+            {% if not user.is_active %}
+              <span class="badge critical">Inactive account</span>
+            {% elif not user.is_approved %}
+              <span class="badge warning">Pending approval</span>
+            {% else %}
+              <span class="badge active">Active account</span>
+            {% endif %}
+          </div>
+          <p class="profile-role-line">
+            <span>{{ user.get_role_display|default:"Healthcare Staff" }}</span>
+            <span class="profile-dot" aria-hidden="true">&middot;</span>
+            <span>@{{ user.username }}</span>
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Personal information -->
+    <div class="profile-section">
+      <h3 class="profile-section-title">Personal information</h3>
+      <dl class="profile-fields-grid">
+        <div class="profile-field">
+          <dt class="profile-field-label">Email address</dt>
+          <dd class="profile-field-value">{{ user.email|default:"Not provided" }}</dd>
+        </div>
+        <div class="profile-field">
+          <dt class="profile-field-label">Contact number</dt>
+          <dd class="profile-field-value">{{ user.contact_number|default:"Not provided" }}</dd>
+        </div>
+      </dl>
+    </div>
+
+    <!-- Account information -->
+    <div class="profile-section">
+      <h3 class="profile-section-title">Account information</h3>
+      <dl class="profile-fields-grid">
+        <div class="profile-field">
+          <dt class="profile-field-label">Assigned role</dt>
+          <dd class="profile-field-value">{{ user.get_role_display|default:"Healthcare Staff" }}</dd>
+        </div>
+        <div class="profile-field">
+          <dt class="profile-field-label">Member since</dt>
+          <dd class="profile-field-value">{{ user.date_joined|date:"F d, Y"|default:"Not recorded" }}</dd>
+        </div>
+      </dl>
+    </div>
+  </section>
 </div>
 {% endblock %}
