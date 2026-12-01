@@ -39,8 +39,7 @@
           <div class="field">
             <label for="{{ form.contact_number.id_for_label }}">Contact number</label>
             {{ form.contact_number }}
-            {% if form.contact_number.errors %}<span class="field-error">{{ form.contact_number.errors.0 }}</span>{%
-            endif %}
+            {% if form.contact_number.errors %}<span class="field-error">{{ form.contact_number.errors.0 }}</span>{% endif %}
           </div>
         </div>
       </div>

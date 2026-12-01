@@ -64,10 +64,16 @@ def evaluate_visit_alerts(visit):
     """Derive (alert_level, alert_reasons) from recorded vitals."""
     tones = vital_status(visit)
     reasons = []
+    bp_display = f"{visit.systolic_bp if visit.systolic_bp is not None else '—'}/{visit.diastolic_bp if visit.diastolic_bp is not None else '—'}"
     if tones['bp'] == 'critical':
-        reasons.append(f'Critical blood pressure ({visit.systolic_bp}/{visit.diastolic_bp})')
+        reasons.append(f'Critical blood pressure ({bp_display})')
     elif tones['bp'] == 'warning':
-        reasons.append(f'Elevated/low blood pressure ({visit.systolic_bp}/{visit.diastolic_bp})')
+        reasons.append(f'Elevated/low blood pressure ({bp_display})')
+
+    if tones['bmi'] == 'critical':
+        reasons.append(f'Critical BMI ({visit.bmi})')
+    elif tones['bmi'] == 'warning':
+        reasons.append(f'Abnormal BMI ({visit.bmi})')
 
     if tones['glucose'] == 'critical':
         reasons.append(f'Critical blood glucose ({visit.blood_glucose_mgdl} mg/dL)')

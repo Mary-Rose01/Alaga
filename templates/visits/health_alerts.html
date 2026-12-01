@@ -97,7 +97,7 @@
                 <span class="badge upcoming">{{ item.follow_up_date|date:'M d, Y' }}</span>
               {% endif %}
             {% else %}
-              <span style="color:var(--muted)">Not set</span>
+              <span style="color:var(--color-text-muted)">Not set</span>
             {% endif %}
           </td>
           <td>{{ item.worker.get_full_name|default:item.worker.username|default:'—' }}</td>

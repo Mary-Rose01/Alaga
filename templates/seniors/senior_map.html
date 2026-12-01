@@ -110,8 +110,7 @@
           <select id="filterWorker" name="assigned_worker">
             <option value="">All workers</option>
             {% for w in bhw_workers %}
-            <option value="{{ w.id }}">{% if w.last_name or w.first_name %}{{ w.last_name }}, {{ w.first_name }}{% else
-              %}{{ w.username }}{% endif %}</option>
+            <option value="{{ w.id }}">{% if w.last_name or w.first_name %}{{ w.last_name }}, {{ w.first_name }}{% else %}{{ w.username }}{% endif %}</option>
             {% endfor %}
           </select>
         </div>

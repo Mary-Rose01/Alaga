@@ -31,6 +31,9 @@ def health_alerts_view(request):
     """Display active visit alerts and follow-up dates."""
     visits = _scope_visits(
         HealthVisit.objects.select_related('senior', 'worker').filter(
+            senior__archived_at__isnull=True,
+            senior__date_of_death__isnull=True,
+        ).filter(
             Q(alert_level__isnull=False) & ~Q(alert_level__exact='')
             | Q(follow_up_date__isnull=False)
         ),
@@ -48,7 +51,7 @@ def health_alerts_view(request):
             | Q(alert_reasons__icontains=search)
         )
 
-    today = date.today()
+    today = timezone.localdate()
     ordered = visits.order_by('-visited_at')
     page_obj, pagination_query = paginate_queryset(request, ordered, per_page=15)
     alerts = list(page_obj)

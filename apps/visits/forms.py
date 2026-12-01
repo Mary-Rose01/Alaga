@@ -18,7 +18,7 @@ class HealthVisitForm(forms.ModelForm):
             'symptoms', 'notes', 'referred_to', 'follow_up_date',
         ]
         widgets = {
-            'visited_at': forms.DateTimeInput(attrs={'type': 'datetime-local'}),
+            'visited_at': forms.DateTimeInput(format='%Y-%m-%dT%H:%M', attrs={'type': 'datetime-local'}),
             'follow_up_date': forms.DateInput(attrs={'type': 'date'}),
             'symptoms': forms.Textarea(attrs={'rows': 2}),
             'notes': forms.Textarea(attrs={'rows': 3}),

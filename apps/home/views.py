@@ -32,9 +32,9 @@ def home_view(request):
         HealthVisit.objects.select_related('senior', 'worker'), user
     ).filter(senior__archived_at__isnull=True, senior__date_of_death__isnull=True)
 
-    # Only each senior's most recent visit decides their current alert / follow-up.
+    # Only each senior's most recent active visit decides their current alert / follow-up.
     latest_id = (
-        HealthVisit.objects.filter(senior=OuterRef('senior'))
+        HealthVisit.objects.filter(senior=OuterRef('senior'), archived_at__isnull=True)
         .order_by('-visited_at', '-id').values('id')[:1]
     )
     latest_visits = visits.filter(id=Subquery(latest_id))

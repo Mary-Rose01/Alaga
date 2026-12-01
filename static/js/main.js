@@ -171,6 +171,7 @@ function initRegistrationValidation() {
 
                 forms.forEach(form => {
                     form.addEventListener('submit', function (e) {
+                        if (e.defaultPrevented) return;
                         const submitBtn = this.querySelector('.submit-btn');
                         if (!submitBtn) return;
 
@@ -264,7 +265,7 @@ function initRegistrationValidation() {
              * 6. Auto-dismiss flash messages
              */
             function initAlertDismiss() {
-                document.querySelectorAll('.alert').forEach((alert) => {
+                document.querySelectorAll('.alerts-container .alert').forEach((alert) => {
                     setTimeout(() => alert.remove(), 5000);
                 });
             }

@@ -136,8 +136,8 @@ def senior_detail_view(request, pk):
     )
     chart_data = [
         {
-            'date': row['visited_at'].strftime('%Y-%m-%d'),
-            'label': row['visited_at'].strftime('%b %d, %Y'),
+            'date': timezone.localtime(row['visited_at']).strftime('%Y-%m-%d'),
+            'label': timezone.localtime(row['visited_at']).strftime('%b %d, %Y'),
             'systolic': row['systolic_bp'],
             'diastolic': row['diastolic_bp'],
             'weight': float(row['weight_kg']) if row['weight_kg'] is not None else None,
@@ -167,7 +167,9 @@ def senior_detail_view(request, pk):
         'past_assignments': past_assignments,
         'today': today,
     }
-    return render(request, 'seniors/senior_detail.html', context)
+    response = render(request, 'seniors/senior_detail.html', context)
+    response['Referrer-Policy'] = 'strict-origin-when-cross-origin'
+    return response
 
 
 @approved_required
