@@ -8,18 +8,15 @@
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
   integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
 <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" crossorigin="">
-<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" crossorigin="">
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css"
+  crossorigin="">
 <link rel="stylesheet" href="{% static 'css/senior_map.css' %}?v=2">
 {% endblock %}
 
 {% block content %}
-<div class="senior-map-page"
-  id="seniorMapApp"
-  data-endpoint="{{ map_data_url }}"
-  data-default-lat="{{ default_center.lat }}"
-  data-default-lng="{{ default_center.lng }}"
-  data-default-zoom="{{ default_center.zoom }}"
-  data-is-mho="{% if is_mho %}true{% else %}false{% endif %}">
+<div class="senior-map-page" id="seniorMapApp" data-endpoint="{{ map_data_url }}"
+  data-default-lat="{{ default_center.lat }}" data-default-lng="{{ default_center.lng }}"
+  data-default-zoom="{{ default_center.zoom }}" data-is-mho="{% if is_mho %}true{% else %}false{% endif %}">
 
   <!-- Summary & Controls Header -->
   <div class="map-toolbar">
@@ -32,8 +29,8 @@
       </button>
     </div>
     <div class="map-toolbar-right">
-      <button type="button" class="btn secondary btn-sm map-filter-toggle" id="filterToggleBtn"
-        aria-expanded="false" aria-controls="mapFilterPanel">
+      <button type="button" class="btn secondary btn-sm map-filter-toggle" id="filterToggleBtn" aria-expanded="false"
+        aria-controls="mapFilterPanel">
         Filters
       </button>
     </div>
@@ -113,7 +110,8 @@
           <select id="filterWorker" name="assigned_worker">
             <option value="">All workers</option>
             {% for w in bhw_workers %}
-            <option value="{{ w.id }}">{% if w.last_name or w.first_name %}{{ w.last_name }}, {{ w.first_name }}{% else %}{{ w.username }}{% endif %}</option>
+            <option value="{{ w.id }}">{% if w.last_name or w.first_name %}{{ w.last_name }}, {{ w.first_name }}{% else
+              %}{{ w.username }}{% endif %}</option>
             {% endfor %}
           </select>
         </div>
